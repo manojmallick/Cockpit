@@ -28,9 +28,25 @@ reading the same files costs thousands. `:425-425` means line 425: read that ran
 ## deps
 ```
 discover.mjs ← scanner
+scanner.mjs ← agent-logs, safe-commands
 ```
 
 ## .
+
+### agent-logs.mjs
+```
+export function parseClaudeSession(lines, accountLabel = '')  :24-86  # Parses lines from a Claude Code session JSONL file
+export function parseCodexSession(lines)  :91-155  # Parses lines from a Codex session JSONL file
+export function parseAntigravitySession(lines, conversationId = 'unknown', targetProjectPath = '')  :160-219  # Parses lines from an Antigravity transcript JSONL file
+export function getProjectSessions(projectPath, options = {})  :386-409  # Aggregates all agent sessions for a project across Claude Co
+function safeJsonParse(str)  :12-14
+function normalizePath(p)  :16-19
+function getAllCodexSessions(baseDir)  :226-268
+function getAllAntigravitySessions(brainDir)  :270-303
+function getClaudeSessionsForProject(targetPath, searchDirs = [])  :308-363  # Scans Claude Code project directories for a given project pa
+function getCodexSessionsForProject(targetPath, baseDir)  :368-372  # Scans Codex sessions for a given project path
+function getAntigravitySessionsForProject(targetPath, brainDir)  :377-381  # Scans Antigravity brain sessions for a given project path
+```
 
 ### CLAUDE.md
 ```
@@ -57,13 +73,14 @@ code-fence plain
 
 ### discover.mjs
 ```
-export function walk(roots, maxDepth, deadline = Infinity)  :43-65
-export async function discover({ configPath, dataDir, concurrency = 14, budgetMs = Infinity, resume = false })  :117-220
+export function normRemote(u)  :31-39
+export function ownerOf(u)  :41-74
+export function sanitizeCache(cache, ttl, now = Date.now())  :76-92
+export function walk(roots, maxDepth, deadline = Infinity)  :97-122
+export async function discover({ configPath, dataDir, concurrency = 14, budgetMs = Infinity, resume = false })  :174-282
 async function git(cwd, args, timeout = 15000)  :24-27
-function normRemote(u)  :30-34
-function ownerOf(u)  :35-39
-async function inspect(r, ownSeed)  :68-109
-async function pool(items, n, fn, deadline)  :111-115
+async function inspect(r, ownSeed)  :125-166
+async function pool(items, n, fn, deadline)  :168-172
 ```
 
 ### README.md
@@ -74,26 +91,32 @@ h2 Files
 h2 Command line
 ```
 
+### safe-commands.mjs
+```
+export function validateSafeCommand(item)  :35-56  # Validates a single command definition against safety policie
+export function validateProjectSafeCommands(commands = [])  :61-84  # Validates an array of safe commands configured for a project
+```
+
 ### scanner.mjs
 ```
-export function detectAgent(author, subject, body)  :40-55
-export function scan({ configPath, dataDir, only: onlyIds })  :363-404
-function git(cwd, args, timeout = 20000)  :26-34
-function stemOf(f)  :58-58
-function orphanedDeletedTests(files)  :59-62
-function parseLog(cwd, limit)  :64-85
-function parseStatus(cwd)  :87-113
-function readme(cwd)  :115-124
-function excerpt(cwd, file, lines = 25)  :126-130
-function repoSetup(cwd)  :132-161
-function daysSince(iso)  :163-163
-function computeFlags(p, cfg)  :165-206
-function agentSummary(recent, signals)  :208-224
-function scanWorkspace(proj, base)  :227-247
-function scanProject(proj, cfg)  :249-300
-function readTail(file, bytes = 120000)  :303-310
-function frontMatter(text)  :311-317
-function applyHub(projects, cfgProjects)  :318-361
+export function detectAgent(author, subject, body)  :42-57
+export function scan({ configPath, dataDir, only: onlyIds })  :368-409
+function git(cwd, args, timeout = 20000)  :28-36
+function stemOf(f)  :60-60
+function orphanedDeletedTests(files)  :61-64
+function parseLog(cwd, limit)  :66-87
+function parseStatus(cwd)  :89-115
+function readme(cwd)  :117-126
+function excerpt(cwd, file, lines = 25)  :128-132
+function repoSetup(cwd)  :134-163
+function daysSince(iso)  :165-165
+function computeFlags(p, cfg)  :167-208
+function agentSummary(recent, signals)  :210-226
+function scanWorkspace(proj, base)  :229-250
+function scanProject(proj, cfg)  :252-305
+function readTail(file, bytes = 120000)  :308-315
+function frontMatter(text)  :316-322
+function applyHub(projects, cfgProjects)  :323-366
 ```
 
 ### server.mjs
@@ -108,6 +131,41 @@ function rediscover(recompute)  :93-102
 function discovered()  :103-108
 function send(res, code, body, type = 'application/json')  :110-113
 function readBody(req, limit = 1_000_000)  :115-122
+```
+
+## docs
+
+### docs/plans/0-1-parked-discovery-and-cache-fixes.md
+```
+h1 0-1: Parked discovery speed, cache TTL, and Azure DevOps _git owner parse
+```
+
+### docs/plans/0-2-agent-session-log-readers.md
+```
+h1 0-2: Agent session-log readers (read-only)
+```
+
+### docs/plans/0-3-test-runner-design.md
+```
+h1 0-3: Test runner design and safe-commands schema
+```
+
+### docs/test-runner-design.md
+```
+h1 Test Runner & Verification Architecture (Phase 5 Design)
+h2 1. Goal and Overview
+h2 2. Configuration Schema (`config.json`)
+h2 3. Allowlist & Safety Invariants
+h2 4. Execution Architecture (Phase 5)
+h2 5. Audit Logging (`data/audit.jsonl`)
+code-fence json
+code-fence ---
+code-fence plain
+```
+
+### docs/plans/0-4-security-flag-verification-and-exit.md
+```
+h1 0-4: Security Flag Verification and Phase 0 Exit Check
 ```
 
 ## public
@@ -125,16 +183,16 @@ function renderToday()  :74-107
 function card(p)  :110-139
 function workspaceSections(p)  :141-154
 function section(title, ...kids)  :156-156
-function renderProject(id)  :158-228
-async function mountEditor(id, host)  :230-248
-async function renderPatterns()  :250-254
-function discoverBtn(label, recompute)  :263-269
-async function renderParked()  :271-276
-function paintParked()  :286-328
-function paintTable(host)  :330-349
-async function trackItem(i, group, btn)  :351-359
-function route()  :361-368
-async function load()  :370-378
+function renderProject(id)  :158-250
+async function mountEditor(id, host)  :252-270
+async function renderPatterns()  :272-276
+function discoverBtn(label, recompute)  :285-291
+async function renderParked()  :293-298
+function paintParked()  :308-350
+function paintTable(host)  :352-371
+async function trackItem(i, group, btn)  :373-381
+function route()  :383-390
+async function load()  :392-400
 ```
 
 ### public/index.html
@@ -166,4 +224,13 @@ var --mono
 
 
 <!-- sigmap:volatile -->
-<!-- Updated: 2026-11-21T13:09:43.594Z -->
+## recent changes (main@28ec594)
+```
+agent-logs.mjs                                +safeJsonParse  +normalizePath  +parseClaudeSession  +parseCodexSession
+discover.mjs                                  +normRemote  +ownerOf  +sanitizeCache  ~normRemote
+public/app.js                                 ~renderProject
+safe-commands.mjs                             +validateSafeCommand  +validateProjectSafeCommands
+scanner.mjs                                   ~scanWorkspace  ~scanProject
+```
+
+<!-- Updated: 2026-11-21T13:23:22.382Z -->

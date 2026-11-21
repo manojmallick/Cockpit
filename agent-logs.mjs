@@ -218,48 +218,145 @@ export function parseAntigravitySession(lines, conversationId = 'unknown', targe
   };
 }
 
+let antigravityCache = null;
+let antigravityCacheTime = 0;
+let codexCache = null;
+let codexCacheTime = 0;
+
+function getAllCodexSessions(baseDir) {
+  const now = Date.now();
+  if (codexCache && now - codexCacheTime < 30000) return codexCache;
+  const byProject = new Map();
+  if (!fs.existsSync(baseDir)) {
+    codexCache = byProject;
+    codexCacheTime = now;
+    return byProject;
+  }
+  const candidateFiles = [];
+  try {
+    const years = fs.readdirSync(baseDir).filter((y) => /^\d{4}$/.test(y));
+    for (const y of years.slice(-1)) {
+      const yDir = path.join(baseDir, y);
+      const months = fs.readdirSync(yDir).filter((m) => /^\d{2}$/.test(m));
+      for (const m of months.slice(-1)) {
+        const mDir = path.join(yDir, m);
+        const days = fs.readdirSync(mDir).filter((d) => /^\d{2}$/.test(d));
+        for (const d of days.slice(-3)) {
+          const dDir = path.join(mDir, d);
+          const fList = fs.readdirSync(dDir).filter((f) => f.endsWith('.jsonl'));
+          for (const f of fList.slice(-5)) candidateFiles.push(path.join(dDir, f));
+        }
+      }
+    }
+  } catch {}
+
+  for (const file of candidateFiles.slice(-15)) {
+    try {
+      const content = fs.readFileSync(file, 'utf8');
+      const lines = content.split('\n');
+      const s = parseCodexSession(lines);
+      if (s && s.projectPath) {
+        const norm = normalizePath(s.projectPath);
+        if (!byProject.has(norm)) byProject.set(norm, []);
+        byProject.get(norm).push(s);
+      }
+    } catch {}
+  }
+  codexCache = byProject;
+  codexCacheTime = now;
+  return byProject;
+}
+
+function getAllAntigravitySessions(brainDir) {
+  const now = Date.now();
+  if (antigravityCache && now - antigravityCacheTime < 30000) return antigravityCache;
+  const byProject = new Map();
+  if (!fs.existsSync(brainDir)) {
+    antigravityCache = byProject;
+    antigravityCacheTime = now;
+    return byProject;
+  }
+  let convDirs = [];
+  try {
+    convDirs = fs.readdirSync(brainDir, { withFileTypes: true })
+      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
+      .map((e) => e.name);
+  } catch { return byProject; }
+
+  for (const convId of convDirs.slice(-15)) {
+    const transcriptPath = path.join(brainDir, convId, '.system_generated', 'logs', 'transcript.jsonl');
+    if (!fs.existsSync(transcriptPath)) continue;
+    try {
+      const content = fs.readFileSync(transcriptPath, 'utf8');
+      const lines = content.split('\n');
+      const s = parseAntigravitySession(lines, convId);
+      if (s && s.projectPath) {
+        const norm = normalizePath(s.projectPath);
+        if (!byProject.has(norm)) byProject.set(norm, []);
+        byProject.get(norm).push(s);
+      }
+    } catch {}
+  }
+  antigravityCache = byProject;
+  antigravityCacheTime = now;
+  return byProject;
+}
+
 /**
  * Scans Claude Code project directories for a given project path.
  */
 function getClaudeSessionsForProject(targetPath, searchDirs = []) {
   const normTarget = normalizePath(targetPath);
   const sessions = [];
+  const expectedDirName = normTarget.replace(/\//g, '-');
 
   for (const { dir, label } of searchDirs) {
     if (!fs.existsSync(dir)) continue;
 
-    // Directory name encoding in Claude: /Users/foo/bar -> -Users-foo-bar
-    const expectedDirName = normTarget.replace(/^\//, '').replace(/\//g, '-');
+    const candidates = [
+      expectedDirName,
+      expectedDirName.replace(/^-/, ''),
+      '-' + expectedDirName.replace(/^-/, '')
+    ];
 
-    let projectDirs = [];
+    let fullPDir = null;
+    for (const c of candidates) {
+      const p = path.join(dir, c);
+      if (fs.existsSync(p)) { fullPDir = p; break; }
+    }
+
+    if (!fullPDir) {
+      let projectDirs = [];
+      try {
+        projectDirs = fs.readdirSync(dir, { withFileTypes: true })
+          .filter((e) => e.isDirectory())
+          .map((e) => e.name);
+      } catch { continue; }
+      for (const pName of projectDirs) {
+        if (pName.endsWith(expectedDirName) || pName.includes(path.basename(targetPath))) {
+          fullPDir = path.join(dir, pName);
+          break;
+        }
+      }
+    }
+
+    if (!fullPDir || !fs.existsSync(fullPDir)) continue;
+
+    let files = [];
     try {
-      projectDirs = fs.readdirSync(dir, { withFileTypes: true })
-        .filter((e) => e.isDirectory())
-        .map((e) => e.name);
+      files = fs.readdirSync(fullPDir).filter((f) => f.endsWith('.jsonl'));
     } catch { continue; }
 
-    for (const pName of projectDirs) {
-      // Check if pName matches or corresponds to target path
-      const decoded = '/' + pName.replace(/^-/, '').replace(/-/g, '/');
-      if (normalizePath(decoded) !== normTarget && !pName.endsWith(expectedDirName)) continue;
-
-      const fullPDir = path.join(dir, pName);
-      let files = [];
+    for (const f of files.slice(-5)) {
       try {
-        files = fs.readdirSync(fullPDir).filter((f) => f.endsWith('.jsonl'));
-      } catch { continue; }
-
-      for (const f of files.slice(-20)) {
-        try {
-          const content = fs.readFileSync(path.join(fullPDir, f), 'utf8');
-          const lines = content.split('\n');
-          const s = parseClaudeSession(lines, label);
-          if (s) {
-            s.projectPath = targetPath;
-            sessions.push(s);
-          }
-        } catch {}
-      }
+        const content = fs.readFileSync(path.join(fullPDir, f), 'utf8');
+        const lines = content.split('\n');
+        const s = parseClaudeSession(lines, label);
+        if (s) {
+          s.projectPath = targetPath;
+          sessions.push(s);
+        }
+      } catch {}
     }
   }
   return sessions;
@@ -270,40 +367,8 @@ function getClaudeSessionsForProject(targetPath, searchDirs = []) {
  */
 function getCodexSessionsForProject(targetPath, baseDir) {
   const normTarget = normalizePath(targetPath);
-  const sessions = [];
-  if (!fs.existsSync(baseDir)) return sessions;
-
-  // Search recent date directories: YYYY/MM/DD
-  const candidateFiles = [];
-  try {
-    const years = fs.readdirSync(baseDir).filter((y) => /^\d{4}$/.test(y));
-    for (const y of years.slice(-1)) {
-      const yDir = path.join(baseDir, y);
-      const months = fs.readdirSync(yDir).filter((m) => /^\d{2}$/.test(m));
-      for (const m of months.slice(-2)) {
-        const mDir = path.join(yDir, m);
-        const days = fs.readdirSync(mDir).filter((d) => /^\d{2}$/.test(d));
-        for (const d of days.slice(-7)) {
-          const dDir = path.join(mDir, d);
-          const fList = fs.readdirSync(dDir).filter((f) => f.endsWith('.jsonl'));
-          for (const f of fList) candidateFiles.push(path.join(dDir, f));
-        }
-      }
-    }
-  } catch {}
-
-  for (const file of candidateFiles.slice(-30)) {
-    try {
-      const content = fs.readFileSync(file, 'utf8');
-      const lines = content.split('\n');
-      const s = parseCodexSession(lines);
-      if (s && normalizePath(s.projectPath) === normTarget) {
-        sessions.push(s);
-      }
-    } catch {}
-  }
-
-  return sessions;
+  const byProject = getAllCodexSessions(baseDir);
+  return byProject.get(normTarget) || [];
 }
 
 /**
@@ -311,31 +376,8 @@ function getCodexSessionsForProject(targetPath, baseDir) {
  */
 function getAntigravitySessionsForProject(targetPath, brainDir) {
   const normTarget = normalizePath(targetPath);
-  const sessions = [];
-  if (!fs.existsSync(brainDir)) return sessions;
-
-  let convDirs = [];
-  try {
-    convDirs = fs.readdirSync(brainDir, { withFileTypes: true })
-      .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
-      .map((e) => e.name);
-  } catch { return sessions; }
-
-  for (const convId of convDirs.slice(-25)) {
-    const transcriptPath = path.join(brainDir, convId, '.system_generated', 'logs', 'transcript.jsonl');
-    if (!fs.existsSync(transcriptPath)) continue;
-
-    try {
-      const content = fs.readFileSync(transcriptPath, 'utf8');
-      const lines = content.split('\n');
-      const s = parseAntigravitySession(lines, convId, targetPath);
-      if (s && normalizePath(s.projectPath) === normTarget) {
-        sessions.push(s);
-      }
-    } catch {}
-  }
-
-  return sessions;
+  const byProject = getAllAntigravitySessions(brainDir);
+  return byProject.get(normTarget) || [];
 }
 
 /**
