@@ -164,3 +164,30 @@ export interface AuditLogEntry {
   deviceId?: string | null;
   reason?: string | null;
 }
+
+export interface IdeStatus {
+  connected: boolean;
+  id?: string | null;
+  name?: string | null;
+  version?: string | null;
+  activeFile?: string | null;
+  lastHeartbeat?: string | null;
+}
+
+export interface DiagnosticItem {
+  file: string;
+  line: number;
+  col?: number;
+  severity: 'error' | 'warning' | 'info';
+  message: string;
+}
+
+export interface TaskRunResult {
+  success: boolean;
+  exitCode: number;
+  task: string;
+  command: string;
+  rawOutput: string;
+  squeezedOutput: string;
+  durationMs: number;
+}

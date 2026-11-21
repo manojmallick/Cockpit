@@ -16,7 +16,11 @@ import {
   fetchProjects,
   fetchProjectDetail,
   fetchApprovals,
-  decideApproval
+  decideApproval,
+  fetchIdeStatus,
+  fetchDiagnostics,
+  openInIde,
+  runProjectTask
 } from './src/services/api';
 import { aggregateFleetProjects } from './src/services/aggregator';
 import type {
@@ -25,7 +29,9 @@ import type {
   ProjectSummary,
   ProjectDetail,
   AggregatedProject,
-  ApprovalRequest
+  ApprovalRequest,
+  IdeStatus,
+  DiagnosticItem
 } from './src/types';
 
 export default function App() {
@@ -37,6 +43,8 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [aggregatedProjects, setAggregatedProjects] = useState<AggregatedProject[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
+  const [ideStatus, setIdeStatus] = useState<IdeStatus | null>(null);
+  const [diagnostics, setDiagnostics] = useState<DiagnosticItem[]>([]);
   const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
   const [selectedAggregated, setSelectedAggregated] = useState<AggregatedProject | null>(null);
   const [loading, setLoading] = useState(false);
@@ -133,8 +141,14 @@ export default function App() {
   const handleSelectProject = async (projectId: string) => {
     if (!activeMachine) return;
     try {
-      const detail = await fetchProjectDetail(activeMachine, projectId);
+      const [detail, ide, diags] = await Promise.all([
+        fetchProjectDetail(activeMachine, projectId),
+        fetchIdeStatus(activeMachine).catch(() => null),
+        fetchDiagnostics(activeMachine).catch(() => [])
+      ]);
       setSelectedProject(detail);
+      if (ide) setIdeStatus(ide);
+      if (diags) setDiagnostics(diags);
       const agg = aggregatedProjects.find((a) => a.copies.some((c) => c.projectId === projectId));
       setSelectedAggregated(agg || null);
       setCurrentScreen('detail');
@@ -231,6 +245,10 @@ export default function App() {
           copies={selectedAggregated?.copies}
           divergenceFlags={selectedAggregated?.divergenceFlags}
           latestMachine={selectedAggregated?.latestMachine}
+          ideStatus={ideStatus}
+          diagnostics={diagnostics}
+          onRunTask={activeMachine ? (task) => runProjectTask(activeMachine, selectedProject.id, task) : undefined}
+          onOpenInIde={activeMachine ? (file) => openInIde(activeMachine, selectedProject.id, file || '') : undefined}
           onBack={() => setCurrentScreen('dashboard')}
         />
       )}

@@ -45,8 +45,8 @@ test('API v1 phone endpoints lifecycle', async () => {
     durationMs: 120,
     staleDays: 30,
     projects: [
-      { id: 'sigmap', name: 'SigMap', group: 'personal', health: 'ok', flags: [] },
-      { id: 'techcast-studio', name: 'TechCast', group: 'personal', health: 'attention', flags: [{ code: 'secret-tracked' }] }
+      { id: 'sigmap', name: 'SigMap', path: tmpDir, group: 'personal', health: 'ok', flags: [] },
+      { id: 'techcast-studio', name: 'TechCast', path: tmpDir, group: 'personal', health: 'attention', flags: [{ code: 'secret-tracked' }] }
     ]
   };
 
@@ -209,6 +209,62 @@ test('API v1 phone endpoints lifecycle', async () => {
     const auditRes = await request(server, { path: '/api/v1/audit', headers: auditHeaders });
     assert.equal(auditRes.status, 200);
     assert.ok(Array.isArray(auditRes.body.audit));
+
+    // 10. IDE extension loopback registration
+    const ideRegRes = await request(server, {
+      method: 'POST',
+      path: '/api/v1/ide/register',
+      headers: {
+        'content-type': 'application/json',
+        'x-cockpit-source': 'ide-extension'
+      },
+      body: JSON.stringify({
+        name: 'Antigravity IDE',
+        version: '2.0.0',
+        workspaceFolders: [tmpDir]
+      })
+    });
+    assert.equal(ideRegRes.status, 200);
+    assert.equal(ideRegRes.body.session.name, 'Antigravity IDE');
+
+    // 11. Authenticated query of IDE status
+    const ideStatusHeaders = signRequest({
+      deviceId: 'phone-test-1',
+      deviceSecret,
+      method: 'GET',
+      path: '/api/v1/ide/status',
+      body: '',
+      timestamp: Date.now()
+    });
+    const ideStatusRes = await request(server, { path: '/api/v1/ide/status', headers: ideStatusHeaders });
+    assert.equal(ideStatusRes.status, 200);
+    assert.equal(ideStatusRes.body.ide.connected, true);
+    assert.equal(ideStatusRes.body.ide.name, 'Antigravity IDE');
+
+    // 12. Authenticated task execution (run-task)
+    const runTaskBody = JSON.stringify({
+      projectId: 'sigmap',
+      task: 'test',
+      command: 'node',
+      args: ['-e', 'console.log("✔ all unit tests pass (14ms)");']
+    });
+    const runTaskHeaders = signRequest({
+      deviceId: 'phone-test-1',
+      deviceSecret,
+      method: 'POST',
+      path: '/api/v1/ide/run-task',
+      body: runTaskBody,
+      timestamp: Date.now()
+    });
+    const runTaskRes = await request(server, {
+      method: 'POST',
+      path: '/api/v1/ide/run-task',
+      headers: runTaskHeaders,
+      body: runTaskBody
+    });
+    assert.equal(runTaskRes.status, 200);
+    assert.equal(runTaskRes.body.ok, true);
+    assert.ok(runTaskRes.body.result.squeezedOutput.includes('✔ all unit tests pass'));
   } finally {
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

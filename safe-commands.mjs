@@ -1,6 +1,8 @@
 // safe-commands.mjs: Validation rules and schema for safe verification commands.
 // Zero runtime dependencies. Node 20+. Plain ESM JavaScript.
 
+import path from 'node:path';
+
 const FORBIDDEN_PATTERNS = [
   /\brm\b/i,
   /\bdel\b/i,
@@ -47,7 +49,7 @@ export function validateSafeCommand(item) {
     }
   }
 
-  const firstWord = cmd.split(/\s+/)[0];
+  const firstWord = path.basename(cmd.split(/\s+/)[0]);
   if (!ALLOWED_RUNNERS.includes(firstWord)) {
     return { valid: false, reason: `Executable '${firstWord}' is not in allowed test runners` };
   }

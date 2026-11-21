@@ -7,8 +7,10 @@ import { verifyRequest } from './auth.mjs';
 import { computeProjectIdentity } from './identity.mjs';
 import { AgentSessionManager } from './sessions.mjs';
 import { readAuditLog } from './audit.mjs';
+import { IdeBridgeManager } from './ide-bridge.mjs';
 
 const defaultSessionManager = new AgentSessionManager();
+const defaultIdeManager = new IdeBridgeManager();
 
 function sendJson(res, statusCode, body) {
   const payload = JSON.stringify(body);
@@ -33,6 +35,7 @@ export async function handleV1Route({
   getScanStatus = () => ({ isScanning: false }),
   triggerRescan = async () => {},
   sessionManager = defaultSessionManager,
+  ideManager = defaultIdeManager,
   auditFile = null
 }) {
   const p = url.pathname;
@@ -74,7 +77,30 @@ export async function handleV1Route({
     return true;
   }
 
-  // 2. All other /api/v1 routes require valid HMAC authorization
+  // 2. Loopback IDE extension endpoints
+  const isLoopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1', undefined].includes(req.socket?.remoteAddress);
+  if (isLoopback && req.headers['x-cockpit-source'] === 'ide-extension') {
+    if (p === '/api/v1/ide/register' && req.method === 'POST') {
+      let payload = {};
+      try { payload = JSON.parse(body || '{}'); } catch {}
+      const session = ideManager.registerIde(payload);
+      sendJson(res, 200, { ok: true, session });
+      return true;
+    }
+    if (p === '/api/v1/ide/diagnostics' && req.method === 'POST') {
+      let payload = {};
+      try { payload = JSON.parse(body || '{}'); } catch {}
+      ideManager.updateDiagnostics(payload.workspacePath, payload.diagnostics);
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
+    if (p === '/api/v1/ide/commands' && req.method === 'GET') {
+      sendJson(res, 200, { commands: ideManager.getPendingCommands() });
+      return true;
+    }
+  }
+
+  // 3. All other /api/v1 routes require valid HMAC authorization
   const auth = verifyRequest({
     headers: req.headers,
     method: req.method,
@@ -284,6 +310,68 @@ export async function handleV1Route({
       projectId: filterProj
     });
     sendJson(res, 200, { count: entries.length, audit: entries });
+    return true;
+  }
+
+  // IDE Status
+  if (p === '/api/v1/ide/status' && req.method === 'GET') {
+    sendJson(res, 200, { ide: ideManager.getIdeStatus() });
+    return true;
+  }
+
+  // IDE Diagnostics
+  if (p === '/api/v1/ide/diagnostics' && req.method === 'GET') {
+    const ws = url.searchParams.get('workspacePath') || null;
+    sendJson(res, 200, { diagnostics: ideManager.getDiagnostics(ws) });
+    return true;
+  }
+
+  // Open file in IDE
+  if (p === '/api/v1/ide/open-file' && req.method === 'POST') {
+    let payload = {};
+    try { payload = JSON.parse(body || '{}'); } catch {}
+    const { projectId, file, line, col } = payload;
+    const result = ideManager.openFile({ projectId, file, line, col });
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  // Open diff in IDE
+  if (p === '/api/v1/ide/open-diff' && req.method === 'POST') {
+    let payload = {};
+    try { payload = JSON.parse(body || '{}'); } catch {}
+    const { projectId, file, left, right } = payload;
+    const result = ideManager.openDiff({ projectId, file, left, right });
+    sendJson(res, 200, result);
+    return true;
+  }
+
+  // Run task in project
+  if (p === '/api/v1/ide/run-task' && req.method === 'POST') {
+    let payload = {};
+    try { payload = JSON.parse(body || '{}'); } catch {}
+    const { projectId, task = 'test', command = null, args = [] } = payload;
+    if (!projectId) {
+      sendJson(res, 400, { error: 'projectId is required' });
+      return true;
+    }
+    const project = (snap.projects || []).find((x) => x.id === projectId);
+    if (!project) {
+      sendJson(res, 404, { error: `project ${projectId} not found` });
+      return true;
+    }
+
+    try {
+      const result = await ideManager.runTask({
+        projectPath: project.path,
+        task,
+        command,
+        args
+      });
+      sendJson(res, 200, { ok: true, result });
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err.message });
+    }
     return true;
   }
 

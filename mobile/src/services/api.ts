@@ -9,7 +9,10 @@ import type {
   SnapshotResponse,
   ApprovalRequest,
   SessionSummary,
-  AuditLogEntry
+  AuditLogEntry,
+  IdeStatus,
+  DiagnosticItem,
+  TaskRunResult
 } from '../types';
 
 async function sha256Hex(data: string): Promise<string> {
@@ -184,4 +187,64 @@ export async function fetchAuditLog(
   const path = `/api/v1/audit?${q.toString()}`;
   const res = await signedFetch<{ count: number; audit: AuditLogEntry[] }>(machine, 'GET', path);
   return res.audit || [];
+}
+
+export async function fetchIdeStatus(machine: PairedMachine): Promise<IdeStatus> {
+  const res = await signedFetch<{ ide: IdeStatus }>(machine, 'GET', '/api/v1/ide/status');
+  return res.ide;
+}
+
+export async function fetchDiagnostics(
+  machine: PairedMachine,
+  workspacePath?: string
+): Promise<DiagnosticItem[]> {
+  const q = workspacePath ? `?workspacePath=${encodeURIComponent(workspacePath)}` : '';
+  const res = await signedFetch<{ diagnostics: DiagnosticItem[] }>(machine, 'GET', `/api/v1/ide/diagnostics${q}`);
+  return res.diagnostics || [];
+}
+
+export async function openInIde(
+  machine: PairedMachine,
+  projectId: string,
+  file: string,
+  line: number = 1,
+  col: number = 1
+): Promise<{ success: boolean; commandId: string }> {
+  return signedFetch<{ success: boolean; commandId: string }>(machine, 'POST', '/api/v1/ide/open-file', {
+    projectId,
+    file,
+    line,
+    col
+  });
+}
+
+export async function openDiffInIde(
+  machine: PairedMachine,
+  projectId: string,
+  file: string,
+  left: string,
+  right: string
+): Promise<{ success: boolean; commandId: string }> {
+  return signedFetch<{ success: boolean; commandId: string }>(machine, 'POST', '/api/v1/ide/open-diff', {
+    projectId,
+    file,
+    left,
+    right
+  });
+}
+
+export async function runProjectTask(
+  machine: PairedMachine,
+  projectId: string,
+  task: string = 'test',
+  command: string | null = null,
+  args: string[] = []
+): Promise<TaskRunResult> {
+  const res = await signedFetch<{ ok: boolean; result: TaskRunResult }>(machine, 'POST', '/api/v1/ide/run-task', {
+    projectId,
+    task,
+    command,
+    args
+  });
+  return res.result;
 }

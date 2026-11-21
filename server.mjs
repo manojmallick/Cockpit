@@ -11,6 +11,7 @@ import { handleV1Route } from './agent/endpoints.mjs';
 import { formatPairingCard } from './agent/qr.mjs';
 import { startMdnsAdvertisement } from './agent/mdns.mjs';
 import { AgentSessionManager } from './agent/sessions.mjs';
+import { IdeBridgeManager } from './agent/ide-bridge.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4317);
@@ -24,6 +25,7 @@ const STATE = path.join(DATA, 'state.json');
 fs.mkdirSync(CTX, { recursive: true });
 
 const sessionManager = new AgentSessionManager({ auditFile: AUDIT_FILE });
+const ideManager = new IdeBridgeManager();
 
 function getLanIp() {
   const nets = os.networkInterfaces();
@@ -180,6 +182,7 @@ const server = http.createServer(async (req, res) => {
         getScanStatus: () => ({ isScanning: false, lastScannedAt: snapshot().scannedAt }),
         triggerRescan: (only) => rescan(only),
         sessionManager,
+        ideManager,
         auditFile: AUDIT_FILE
       });
       if (handled) return;

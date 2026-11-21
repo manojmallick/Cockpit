@@ -1,21 +1,33 @@
-// mobile/src/screens/ProjectDetailScreen.tsx: Detailed project inspection with Git status, cross-machine copies, divergence flags, and agent logs.
+// mobile/src/screens/ProjectDetailScreen.tsx: Detailed project inspection with Git status, cross-machine copies, divergence flags, IDE bridge, and remote task runner.
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   ScrollView,
   TouchableOpacity,
+  ActivityIndicator,
   Platform
 } from 'react-native';
-import type { ProjectDetail, MachineCopy, DivergenceFlag } from '../types';
+import type {
+  ProjectDetail,
+  MachineCopy,
+  DivergenceFlag,
+  TaskRunResult,
+  IdeStatus,
+  DiagnosticItem
+} from '../types';
 
 interface ProjectDetailScreenProps {
   project: ProjectDetail;
   copies?: MachineCopy[];
   divergenceFlags?: DivergenceFlag[];
   latestMachine?: { id: string; name: string } | null;
+  ideStatus?: IdeStatus | null;
+  diagnostics?: DiagnosticItem[];
+  onRunTask?: (task: string) => Promise<TaskRunResult>;
+  onOpenInIde?: (file?: string) => Promise<void>;
   onBack: () => void;
 }
 
@@ -24,8 +36,30 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
   copies,
   divergenceFlags,
   latestMachine,
+  ideStatus,
+  diagnostics = [],
+  onRunTask,
+  onOpenInIde,
   onBack
 }) => {
+  const [runningTask, setRunningTask] = useState(false);
+  const [taskResult, setTaskResult] = useState<TaskRunResult | null>(null);
+  const [taskError, setTaskError] = useState<string | null>(null);
+
+  const handleRunTests = async () => {
+    if (!onRunTask) return;
+    setRunningTask(true);
+    setTaskError(null);
+    try {
+      const res = await onRunTask('test');
+      setTaskResult(res);
+    } catch (err: any) {
+      setTaskError(err?.message || 'Task execution failed');
+    } finally {
+      setRunningTask(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       {/* Top Navigation */}
@@ -87,6 +121,80 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
             </View>
           </View>
         )}
+
+        {/* IDE Bridge & Remote Task Runner (Phase 4) */}
+        <View style={[styles.card, styles.ideCard]}>
+          <View style={styles.ideHeader}>
+            <View>
+              <Text style={styles.cardTitle}>IDE Bridge & Tasks</Text>
+              <Text style={styles.subtext}>
+                {ideStatus?.connected
+                  ? `🟢 ${ideStatus.name || 'IDE'} connected`
+                  : '⚪ IDE bridge active (direct runner)'}
+              </Text>
+            </View>
+            {onOpenInIde && (
+              <TouchableOpacity
+                style={styles.ideButton}
+                onPress={() => onOpenInIde()}
+              >
+                <Text style={styles.ideButtonText}>Open in IDE</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Run Tests Button */}
+          {onRunTask && (
+            <TouchableOpacity
+              style={[styles.runTaskButton, runningTask && styles.buttonDisabled]}
+              onPress={handleRunTests}
+              disabled={runningTask}
+            >
+              {runningTask ? (
+                <ActivityIndicator color="#ffffff" size="small" />
+              ) : (
+                <Text style={styles.runTaskButtonText}>▶ Run Tests on Mac</Text>
+              )}
+            </TouchableOpacity>
+          )}
+
+          {taskError && (
+            <View style={styles.taskErrorBox}>
+              <Text style={styles.taskErrorText}>Error: {taskError}</Text>
+            </View>
+          )}
+
+          {/* Squeezed Task Output Viewer */}
+          {taskResult && (
+            <View style={styles.taskResultContainer}>
+              <View style={styles.taskResultHeader}>
+                <Text style={[styles.taskResultBadge, taskResult.success ? styles.badgeSuccess : styles.badgeFail]}>
+                  {taskResult.success ? '✔ PASSED' : '✖ FAILED'} ({taskResult.durationMs}ms)
+                </Text>
+                <Text style={styles.taskCommandTag}>
+                  {taskResult.command}
+                </Text>
+              </View>
+              <View style={styles.squeezedOutputBox}>
+                <Text style={styles.squeezedOutputText}>
+                  {taskResult.squeezedOutput}
+                </Text>
+              </View>
+            </View>
+          )}
+
+          {/* Diagnostics preview */}
+          {diagnostics && diagnostics.length > 0 && (
+            <View style={styles.diagnosticsContainer}>
+              <Text style={styles.sectionTitle}>IDE Diagnostics ({diagnostics.length}):</Text>
+              {diagnostics.slice(0, 5).map((d, dIdx) => (
+                <Text key={dIdx} style={styles.diagnosticText}>
+                  • {d.file}:{d.line} [{d.severity}] {d.message}
+                </Text>
+              ))}
+            </View>
+          )}
+        </View>
 
         {/* Repository Meta Card */}
         <View style={styles.card}>
@@ -151,11 +259,11 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
           </View>
         )}
 
-        {/* Safe Commands / Test Runner Design Preview */}
+        {/* Safe Commands Allowlist Preview */}
         {project.safeCommands && project.safeCommands.length > 0 && (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Safe Verification Commands</Text>
-            <Text style={styles.subtext}>Pre-approved test commands (Phase 5 safe runner):</Text>
+            <Text style={styles.subtext}>Pre-approved verification commands:</Text>
             {project.safeCommands.map((cmd, idx) => (
               <View key={idx} style={styles.commandBlock}>
                 <Text style={styles.commandText}>$ {cmd}</Text>
@@ -281,11 +389,114 @@ const styles = StyleSheet.create({
   fleetCard: {
     borderColor: '#388bfd'
   },
+  ideCard: {
+    borderColor: '#238636'
+  },
+  ideHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10
+  },
+  ideButton: {
+    backgroundColor: '#21262d',
+    borderColor: '#30363d',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5
+  },
+  ideButtonText: {
+    color: '#58a6ff',
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  runTaskButton: {
+    backgroundColor: '#238636',
+    borderRadius: 6,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginVertical: 8
+  },
+  runTaskButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700'
+  },
+  buttonDisabled: {
+    opacity: 0.6
+  },
+  taskErrorBox: {
+    backgroundColor: '#3d1214',
+    borderColor: '#f85149',
+    borderWidth: 1,
+    borderRadius: 4,
+    padding: 8,
+    marginTop: 6
+  },
+  taskErrorText: {
+    color: '#ff7b72',
+    fontSize: 12
+  },
+  taskResultContainer: {
+    marginTop: 10
+  },
+  taskResultHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6
+  },
+  taskResultBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4
+  },
+  badgeSuccess: {
+    backgroundColor: '#102a1b',
+    color: '#56d364'
+  },
+  badgeFail: {
+    backgroundColor: '#3d1214',
+    color: '#ff7b72'
+  },
+  taskCommandTag: {
+    color: '#8b949e',
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
+  },
+  squeezedOutputBox: {
+    backgroundColor: '#0d1117',
+    borderColor: '#30363d',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 10
+  },
+  squeezedOutputText: {
+    color: '#c9d1d9',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontSize: 11,
+    lineHeight: 16
+  },
+  diagnosticsContainer: {
+    marginTop: 10,
+    borderTopColor: '#21262d',
+    borderTopWidth: 1,
+    paddingTop: 8
+  },
+  diagnosticText: {
+    color: '#e3b341',
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    marginTop: 2
+  },
   cardTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: '#c9d1d9',
-    marginBottom: 10
+    marginBottom: 4
   },
   latestBanner: {
     backgroundColor: '#102a1b',
@@ -386,6 +597,12 @@ const styles = StyleSheet.create({
   subtext: {
     fontSize: 12,
     color: '#8b949e'
+  },
+  sectionTitle: {
+    fontSize: 12,
+    color: '#8b949e',
+    fontWeight: '600',
+    marginBottom: 4
   },
   flagItem: {
     backgroundColor: '#0d1117',

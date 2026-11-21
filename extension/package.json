@@ -1,0 +1,48 @@
+{
+  "name": "cockpit-ide-bridge",
+  "displayName": "Project Cockpit Bridge",
+  "description": "Connects VS Code and Google Antigravity to local Project Cockpit agent",
+  "version": "0.1.0",
+  "publisher": "manojmallick",
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./src/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "cockpit.openFile",
+        "title": "Cockpit: Open File"
+      },
+      {
+        "command": "cockpit.openDiff",
+        "title": "Cockpit: Open Diff"
+      },
+      {
+        "command": "cockpit.runTask",
+        "title": "Cockpit: Run Task"
+      },
+      {
+        "command": "cockpit.syncStatus",
+        "title": "Cockpit: Sync IDE Status"
+      }
+    ],
+    "configuration": {
+      "type": "object",
+      "title": "Project Cockpit",
+      "properties": {
+        "cockpit.agentUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:4317",
+          "description": "URL of the local Cockpit agent"
+        }
+      }
+    }
+  }
+}
