@@ -210,6 +210,7 @@ function renderProject(id) {
           ['Verify scripts', Object.keys(p.setup?.verifyScripts || {}).join(', ') || 'none'],
           ['CI workflows', (p.setup?.workflows || []).join(', ') || 'none'],
           ['Agent instructions', (p.setup?.contextFiles || []).join(', ') || 'none'],
+          ['Safe commands (Phase 5 runner)', p.setup?.safeCommands?.safe?.length ? p.setup.safeCommands.safe.map((c) => c.command).join(', ') : 'none configured (allowlist in config.json)'],
         ]))),
 
     section('Agent Sessions (logs: Claude Code, Codex, Antigravity)',

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getProjectSessions } from './agent-logs.mjs';
+import { validateProjectSafeCommands } from './safe-commands.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -239,6 +240,7 @@ function scanWorkspace(proj, base) {
   }
   docs.sort((a, b) => b.mtime.localeCompare(a.mtime));
   const setup = repoSetup(proj.path);
+  setup.safeCommands = validateProjectSafeCommands(proj.safeCommands || []);
   const sensitive = siblings.filter((n) => SENSITIVE_NAME_RE.test(n));
   const flags = [];
   if (sensitive.length) flags.push({ level: 'warn', code: 'sensitive-folders', message: 'Folders with certificate / environment / key-like names sit next to the repos. Contents were not inspected. Keep them out of git and out of agents\' reach.', evidence: sensitive });
@@ -254,6 +256,7 @@ function scanProject(proj, cfg) {
   const inRepo = git(proj.path, ['rev-parse', '--show-toplevel'])?.trim();
   const isRepo = !!inRepo && path.resolve(inRepo) === path.resolve(proj.path);
   const setup = repoSetup(proj.path);
+  setup.safeCommands = validateProjectSafeCommands(proj.safeCommands || []);
   const out = { ...base, summary: readme(proj.path), setup, hints: [excerpt(proj.path, 'CHANGELOG.md'), excerpt(proj.path, 'WORK_LOG.md')].filter(Boolean), git: { isRepo } };
   if (isRepo) {
     const remotes = (git(proj.path, ['remote', '-v']) || '').split('\n').filter((l) => l.includes('(fetch)'));
