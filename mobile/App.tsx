@@ -6,6 +6,7 @@ import { PairingScreen } from './src/screens/PairingScreen';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { ProjectDetailScreen } from './src/screens/ProjectDetailScreen';
 import { ApprovalsScreen } from './src/screens/ApprovalsScreen';
+import { AuditLogScreen } from './src/screens/AuditLogScreen';
 import {
   loadPairedMachines,
   getActiveMachineId,
@@ -23,7 +24,9 @@ import {
   runProjectTask,
   runVerification,
   fetchVerificationHistory,
-  fetchScreenStatus
+  fetchScreenStatus,
+  fetchAuditLog,
+  triggerRescan
 } from './src/services/api';
 import { aggregateFleetProjects } from './src/services/aggregator';
 import type {
@@ -36,18 +39,20 @@ import type {
   IdeStatus,
   DiagnosticItem,
   VerificationHistoryEntry,
-  VerificationTrend
+  VerificationTrend,
+  AuditLogEntry
 } from './src/types';
 
 export default function App() {
   const [machines, setMachines] = useState<PairedMachine[]>([]);
   const [activeMachine, setActiveMachine] = useState<PairedMachine | null>(null);
   const [viewMode, setViewMode] = useState<'machine' | 'fleet'>('machine');
-  const [currentScreen, setCurrentScreen] = useState<'pairing' | 'dashboard' | 'detail' | 'approvals'>('pairing');
+  const [currentScreen, setCurrentScreen] = useState<'pairing' | 'dashboard' | 'detail' | 'approvals' | 'audit'>('pairing');
   const [machineInfo, setMachineInfo] = useState<MachineInfo | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [aggregatedProjects, setAggregatedProjects] = useState<AggregatedProject[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
+  const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([]);
   const [ideStatus, setIdeStatus] = useState<IdeStatus | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticItem[]>([]);
   const [verificationHistory, setVerificationHistory] = useState<VerificationHistoryEntry[]>([]);
@@ -260,6 +265,44 @@ export default function App() {
     }
   };
 
+  // Open audit trail
+  const handleOpenAudit = async () => {
+    if (!activeMachine) return;
+    setCurrentScreen('audit');
+    setLoading(true);
+    try {
+      const logs = await fetchAuditLog(activeMachine, 100);
+      setAuditEntries(logs);
+    } catch (err: any) {
+      Alert.alert('Audit Log', err?.message || 'Could not load audit log');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleRefreshAudit = async () => {
+    if (!activeMachine) return;
+    try {
+      const logs = await fetchAuditLog(activeMachine, 100);
+      setAuditEntries(logs);
+    } catch {}
+  };
+
+  // Trigger project rescan on host
+  const handleTriggerRescan = async () => {
+    if (!activeMachine) return;
+    try {
+      setLoading(true);
+      await triggerRescan(activeMachine);
+      await refreshMachineData();
+      Alert.alert('Rescan Complete', `Refreshed project status and git branches on ${activeMachine.name}.`);
+    } catch (err: any) {
+      Alert.alert('Rescan Failed', err?.message || 'Could not complete rescan');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -290,6 +333,8 @@ export default function App() {
           onSelectAggregatedProject={handleSelectAggregatedProject}
           onAddMachine={() => setCurrentScreen('pairing')}
           onOpenScreen={handleOpenScreen}
+          onOpenAudit={handleOpenAudit}
+          onRescan={handleTriggerRescan}
         />
       )}
 
@@ -322,6 +367,15 @@ export default function App() {
         <ApprovalsScreen
           approvals={approvals}
           onDecide={handleDecideApproval}
+          onBack={() => setCurrentScreen('dashboard')}
+        />
+      )}
+
+      {currentScreen === 'audit' && (
+        <AuditLogScreen
+          entries={auditEntries}
+          loading={loading}
+          onRefresh={handleRefreshAudit}
           onBack={() => setCurrentScreen('dashboard')}
         />
       )}

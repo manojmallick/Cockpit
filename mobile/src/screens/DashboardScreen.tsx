@@ -27,6 +27,8 @@ interface DashboardScreenProps {
   aggregatedProjects: AggregatedProject[];
   pendingApprovalsCount?: number;
   onOpenApprovals?: () => void;
+  onOpenAudit?: () => void;
+  onRescan?: () => void;
   viewMode: 'machine' | 'fleet';
   onToggleViewMode: (mode: 'machine' | 'fleet') => void;
   onSelectMachine: (machineId: string) => void;
@@ -46,6 +48,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   aggregatedProjects,
   pendingApprovalsCount = 0,
   onOpenApprovals,
+  onOpenAudit,
+  onRescan,
   viewMode,
   onToggleViewMode,
   onSelectMachine,
@@ -138,6 +142,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 onPress={() => onOpenScreen(activeMachine)}
               >
                 <Text style={styles.screenButtonText}>🖥 Screen</Text>
+              </TouchableOpacity>
+            )}
+            {onOpenAudit && (
+              <TouchableOpacity
+                style={styles.auditButton}
+                onPress={onOpenAudit}
+              >
+                <Text style={styles.auditButtonText}>📜 Audit</Text>
+              </TouchableOpacity>
+            )}
+            {onRescan && activeMachine && (
+              <TouchableOpacity
+                style={styles.rescanButton}
+                onPress={onRescan}
+              >
+                <Text style={styles.rescanButtonText}>⚡ Rescan</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -474,6 +494,32 @@ const styles = StyleSheet.create({
   },
   screenButtonText: {
     color: '#d2a8ff',
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  auditButton: {
+    backgroundColor: '#21262d',
+    borderColor: '#79c0ff',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6
+  },
+  auditButtonText: {
+    color: '#79c0ff',
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  rescanButton: {
+    backgroundColor: '#21262d',
+    borderColor: '#d29922',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6
+  },
+  rescanButtonText: {
+    color: '#e3b341',
     fontSize: 12,
     fontWeight: '600'
   },

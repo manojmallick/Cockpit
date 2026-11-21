@@ -240,6 +240,50 @@ export async function fetchSessions(machine: PairedMachine): Promise<SessionSumm
   return res.sessions || [];
 }
 
+export async function startAgentSession(
+  machine: PairedMachine,
+  {
+    projectId,
+    agent = 'claude',
+    command,
+    args = []
+  }: {
+    projectId: string;
+    agent?: string;
+    command?: string;
+    args?: string[];
+  }
+): Promise<{ success: boolean; session: any }> {
+  return signedFetch<{ success: boolean; session: any }>(machine, 'POST', '/api/v1/sessions/start', {
+    projectId,
+    agent,
+    command,
+    args
+  });
+}
+
+export async function stopAgentSession(
+  machine: PairedMachine,
+  sessionId: string
+): Promise<{ success: boolean; reason?: string }> {
+  return signedFetch<{ success: boolean; reason?: string }>(
+    machine,
+    'POST',
+    `/api/v1/sessions/${encodeURIComponent(sessionId)}/stop`
+  );
+}
+
+export async function fetchSessionOutput(
+  machine: PairedMachine,
+  sessionId: string
+): Promise<{ session: any }> {
+  return signedFetch<{ session: any }>(
+    machine,
+    'GET',
+    `/api/v1/sessions/${encodeURIComponent(sessionId)}`
+  );
+}
+
 export async function fetchApprovals(machine: PairedMachine): Promise<ApprovalRequest[]> {
   const res = await signedFetch<{ approvals: ApprovalRequest[] }>(machine, 'GET', '/api/v1/approvals');
   return (res.approvals || []).map((a) => ({
