@@ -5,6 +5,10 @@ import os from 'node:os';
 import { completePairing } from './pairing.mjs';
 import { verifyRequest } from './auth.mjs';
 import { computeProjectIdentity } from './identity.mjs';
+import { AgentSessionManager } from './sessions.mjs';
+import { readAuditLog } from './audit.mjs';
+
+const defaultSessionManager = new AgentSessionManager();
 
 function sendJson(res, statusCode, body) {
   const payload = JSON.stringify(body);
@@ -27,7 +31,9 @@ export async function handleV1Route({
   devicesFile,
   getSnapshot = () => ({ projects: [] }),
   getScanStatus = () => ({ isScanning: false }),
-  triggerRescan = async () => {}
+  triggerRescan = async () => {},
+  sessionManager = defaultSessionManager,
+  auditFile = null
 }) {
   const p = url.pathname;
   if (!p.startsWith('/api/v1/')) return false;
@@ -183,6 +189,101 @@ export async function handleV1Route({
     const only = Array.isArray(payload.only) ? payload.only : null;
     await triggerRescan(only);
     sendJson(res, 200, { ok: true, scannedAt: getSnapshot()?.scannedAt });
+    return true;
+  }
+
+  // Active Sessions list
+  if (p === '/api/v1/sessions' && req.method === 'GET') {
+    sendJson(res, 200, { sessions: sessionManager.listSessions() });
+    return true;
+  }
+
+  // Start Agent Session
+  if (p === '/api/v1/sessions/start' && req.method === 'POST') {
+    let payload = {};
+    try { payload = JSON.parse(body || '{}'); } catch {}
+    const { projectId, agent = 'claude', command, args = [] } = payload;
+    if (!projectId) {
+      sendJson(res, 400, { error: 'projectId is required' });
+      return true;
+    }
+    const project = (snap.projects || []).find((x) => x.id === projectId);
+    if (!project) {
+      sendJson(res, 404, { error: `project ${projectId} not found in snapshot` });
+      return true;
+    }
+
+    const execCmd = command || (agent === 'claude' ? 'claude' : agent === 'codex' ? 'codex' : 'agy');
+    const session = sessionManager.startSession({
+      projectId,
+      projectPath: project.path,
+      agent,
+      command: execCmd,
+      args
+    });
+    sendJson(res, 201, { session });
+    return true;
+  }
+
+  // Single Session detail
+  const sessionMatch = p.match(/^\/api\/v1\/sessions\/([\w.-]+)$/);
+  if (sessionMatch && req.method === 'GET') {
+    const sId = sessionMatch[1];
+    const s = sessionManager.getSession(sId);
+    if (!s) {
+      sendJson(res, 404, { error: 'session not found', id: sId });
+      return true;
+    }
+    sendJson(res, 200, { session: s });
+    return true;
+  }
+
+  // Stop Session
+  const stopMatch = p.match(/^\/api\/v1\/sessions\/([\w.-]+)\/stop$/);
+  if (stopMatch && req.method === 'POST') {
+    const sId = stopMatch[1];
+    const result = sessionManager.stopSession(sId);
+    sendJson(res, result.success ? 200 : 404, result);
+    return true;
+  }
+
+  // Pending Approvals list
+  if (p === '/api/v1/approvals' && req.method === 'GET') {
+    sendJson(res, 200, { approvals: sessionManager.listPendingApprovals() });
+    return true;
+  }
+
+  // Decide Approval
+  const decideMatch = p.match(/^\/api\/v1\/approvals\/([\w.-]+)\/decide$/);
+  if (decideMatch && req.method === 'POST') {
+    const apprId = decideMatch[1];
+    let payload = {};
+    try { payload = JSON.parse(body || '{}'); } catch {}
+    const { decision, reason } = payload;
+    if (!['approve', 'reject'].includes(decision)) {
+      sendJson(res, 400, { error: 'decision must be "approve" or "reject"' });
+      return true;
+    }
+    const result = sessionManager.decideApproval({
+      approvalId: apprId,
+      decision,
+      deviceId: auth.deviceId || null,
+      reason
+    });
+    sendJson(res, result.success ? 200 : 400, result);
+    return true;
+  }
+
+  // Audit Log endpoint
+  if (p === '/api/v1/audit' && req.method === 'GET') {
+    const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit') || '50', 10)));
+    const filterProj = url.searchParams.get('projectId') || null;
+    const entries = readAuditLog({
+      auditFile: auditFile || sessionManager.auditFile,
+      limit,
+      projectId: filterProj
+    });
+    sendJson(res, 200, { count: entries.length, audit: entries });
     return true;
   }
 

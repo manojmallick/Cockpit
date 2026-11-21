@@ -10,16 +10,20 @@ import { initiatePairing, listDevices, revokeDevice } from './agent/pairing.mjs'
 import { handleV1Route } from './agent/endpoints.mjs';
 import { formatPairingCard } from './agent/qr.mjs';
 import { startMdnsAdvertisement } from './agent/mdns.mjs';
+import { AgentSessionManager } from './agent/sessions.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4317);
 const CONFIG = process.env.COCKPIT_CONFIG || path.join(HERE, 'config.json');
 const DATA = process.env.COCKPIT_DATA || path.join(HERE, 'data');
 const DEVICES = path.join(DATA, 'devices.json');
+const AUDIT_FILE = path.join(DATA, 'audit.jsonl');
 const PUBLIC = path.join(HERE, 'public');
 const CTX = path.join(DATA, 'context');
 const STATE = path.join(DATA, 'state.json');
 fs.mkdirSync(CTX, { recursive: true });
+
+const sessionManager = new AgentSessionManager({ auditFile: AUDIT_FILE });
 
 function getLanIp() {
   const nets = os.networkInterfaces();
@@ -174,7 +178,9 @@ const server = http.createServer(async (req, res) => {
         devicesFile: DEVICES,
         getSnapshot: () => snapshot(),
         getScanStatus: () => ({ isScanning: false, lastScannedAt: snapshot().scannedAt }),
-        triggerRescan: (only) => rescan(only)
+        triggerRescan: (only) => rescan(only),
+        sessionManager,
+        auditFile: AUDIT_FILE
       });
       if (handled) return;
     }

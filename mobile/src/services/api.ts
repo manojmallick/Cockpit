@@ -1,7 +1,16 @@
 // mobile/src/services/api.ts: Typed API client for Cockpit server using WebCrypto HMAC signing.
 // Compatible with React Native (Expo) and Node 20+.
 
-import type { MachineInfo, ProjectSummary, ProjectDetail, PairedMachine, SnapshotResponse } from '../types';
+import type {
+  MachineInfo,
+  ProjectSummary,
+  ProjectDetail,
+  PairedMachine,
+  SnapshotResponse,
+  ApprovalRequest,
+  SessionSummary,
+  AuditLogEntry
+} from '../types';
 
 async function sha256Hex(data: string): Promise<string> {
   const enc = new TextEncoder();
@@ -134,4 +143,45 @@ export async function fetchSnapshot(machine: PairedMachine): Promise<SnapshotRes
 
 export async function triggerRescan(machine: PairedMachine): Promise<{ ok: boolean; message: string }> {
   return signedFetch<{ ok: boolean; message: string }>(machine, 'POST', '/api/v1/rescan');
+}
+
+export async function fetchSessions(machine: PairedMachine): Promise<SessionSummary[]> {
+  const res = await signedFetch<{ sessions: SessionSummary[] }>(machine, 'GET', '/api/v1/sessions');
+  return res.sessions || [];
+}
+
+export async function fetchApprovals(machine: PairedMachine): Promise<ApprovalRequest[]> {
+  const res = await signedFetch<{ approvals: ApprovalRequest[] }>(machine, 'GET', '/api/v1/approvals');
+  return (res.approvals || []).map((a) => ({
+    ...a,
+    machineId: machine.id,
+    machineName: machine.name
+  }));
+}
+
+export async function decideApproval(
+  machine: PairedMachine,
+  approvalId: string,
+  decision: 'approve' | 'reject',
+  reason?: string
+): Promise<{ success: boolean; decision: string }> {
+  return signedFetch<{ success: boolean; decision: string }>(
+    machine,
+    'POST',
+    `/api/v1/approvals/${encodeURIComponent(approvalId)}/decide`,
+    { decision, reason }
+  );
+}
+
+export async function fetchAuditLog(
+  machine: PairedMachine,
+  limit: number = 50,
+  projectId?: string
+): Promise<AuditLogEntry[]> {
+  const q = new URLSearchParams();
+  if (limit) q.set('limit', String(limit));
+  if (projectId) q.set('projectId', projectId);
+  const path = `/api/v1/audit?${q.toString()}`;
+  const res = await signedFetch<{ count: number; audit: AuditLogEntry[] }>(machine, 'GET', path);
+  return res.audit || [];
 }

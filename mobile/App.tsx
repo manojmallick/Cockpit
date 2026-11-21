@@ -5,29 +5,38 @@ import { StyleSheet, View, StatusBar } from 'react-native';
 import { PairingScreen } from './src/screens/PairingScreen';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { ProjectDetailScreen } from './src/screens/ProjectDetailScreen';
+import { ApprovalsScreen } from './src/screens/ApprovalsScreen';
 import {
   loadPairedMachines,
   getActiveMachineId,
   setActiveMachineId
 } from './src/services/storage';
-import { fetchMachineInfo, fetchProjects, fetchProjectDetail } from './src/services/api';
+import {
+  fetchMachineInfo,
+  fetchProjects,
+  fetchProjectDetail,
+  fetchApprovals,
+  decideApproval
+} from './src/services/api';
 import { aggregateFleetProjects } from './src/services/aggregator';
 import type {
   PairedMachine,
   MachineInfo,
   ProjectSummary,
   ProjectDetail,
-  AggregatedProject
+  AggregatedProject,
+  ApprovalRequest
 } from './src/types';
 
 export default function App() {
   const [machines, setMachines] = useState<PairedMachine[]>([]);
   const [activeMachine, setActiveMachine] = useState<PairedMachine | null>(null);
   const [viewMode, setViewMode] = useState<'machine' | 'fleet'>('machine');
-  const [currentScreen, setCurrentScreen] = useState<'pairing' | 'dashboard' | 'detail'>('pairing');
+  const [currentScreen, setCurrentScreen] = useState<'pairing' | 'dashboard' | 'detail' | 'approvals'>('pairing');
   const [machineInfo, setMachineInfo] = useState<MachineInfo | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [aggregatedProjects, setAggregatedProjects] = useState<AggregatedProject[]>([]);
+  const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
   const [selectedAggregated, setSelectedAggregated] = useState<AggregatedProject | null>(null);
   const [loading, setLoading] = useState(false);
@@ -41,7 +50,6 @@ export default function App() {
         const activeId = getActiveMachineId() || saved[0].id;
         const current = saved.find((m) => m.id === activeId) || saved[0];
         setActiveMachine(current);
-        // Default to fleet view if multiple machines, otherwise single machine
         setViewMode(saved.length > 1 ? 'fleet' : 'machine');
         setCurrentScreen('dashboard');
       } else {
@@ -50,7 +58,7 @@ export default function App() {
     })();
   }, []);
 
-  // Fetch machine status and projects for active machine and fleet
+  // Fetch machine status, projects, and pending agent approvals across fleet
   const refreshMachineData = useCallback(async () => {
     if (machines.length === 0) return;
     setLoading(true);
@@ -65,18 +73,26 @@ export default function App() {
         if (projList) setProjects(projList);
       }
 
-      // 2. Fetch fleet data across all paired machines
+      // 2. Fetch fleet data and approvals across all paired machines
       const fleetPromises = machines.map(async (m) => {
         try {
-          const projs = await fetchProjects(m);
-          return { machine: m, projects: projs };
+          const [projs, apprs] = await Promise.all([
+            fetchProjects(m).catch(() => []),
+            fetchApprovals(m).catch(() => [])
+          ]);
+          return { machine: m, projects: projs, approvals: apprs };
         } catch {
-          return { machine: m, projects: [] };
+          return { machine: m, projects: [], approvals: [] };
         }
       });
+
       const fleetResults = await Promise.all(fleetPromises);
       const agg = aggregateFleetProjects(fleetResults);
       setAggregatedProjects(agg);
+
+      // Collect all pending approvals across the fleet
+      const allApprovals = fleetResults.flatMap((r) => r.approvals || []);
+      setApprovals(allApprovals);
     } catch {
       // network/auth error handled gracefully
     } finally {
@@ -87,6 +103,9 @@ export default function App() {
   useEffect(() => {
     if (machines.length > 0) {
       refreshMachineData();
+      // Regular poll for approvals every 5s
+      const timer = setInterval(refreshMachineData, 5000);
+      return () => clearInterval(timer);
     }
   }, [activeMachine, machines.length, refreshMachineData]);
 
@@ -116,7 +135,6 @@ export default function App() {
     try {
       const detail = await fetchProjectDetail(activeMachine, projectId);
       setSelectedProject(detail);
-      // Check if this project is also in aggregated projects to attach fleet copies
       const agg = aggregatedProjects.find((a) => a.copies.some((c) => c.projectId === projectId));
       setSelectedAggregated(agg || null);
       setCurrentScreen('detail');
@@ -148,7 +166,6 @@ export default function App() {
       }
     }
 
-    // Fallback stub project detail
     setSelectedProject({
       id: aggProject.identityKey,
       name: aggProject.name,
@@ -162,6 +179,18 @@ export default function App() {
       sessions: []
     });
     setCurrentScreen('detail');
+  };
+
+  // Decide on pending agent approval
+  const handleDecideApproval = async (approval: ApprovalRequest, decision: 'approve' | 'reject') => {
+    const targetMachine = machines.find((m) => m.id === approval.machineId) || activeMachine;
+    if (!targetMachine) return;
+    await decideApproval(targetMachine, approval.id, decision);
+    // Remove decided approval from state immediately
+    setApprovals((prev) => prev.filter((a) => a.id !== approval.id));
+    if (approvals.length <= 1) {
+      setCurrentScreen('dashboard');
+    }
   };
 
   return (
@@ -183,6 +212,8 @@ export default function App() {
           machineInfo={machineInfo}
           projects={projects}
           aggregatedProjects={aggregatedProjects}
+          pendingApprovalsCount={approvals.length}
+          onOpenApprovals={() => setCurrentScreen('approvals')}
           viewMode={viewMode}
           onToggleViewMode={setViewMode}
           onSelectMachine={handleSelectMachine}
@@ -200,6 +231,14 @@ export default function App() {
           copies={selectedAggregated?.copies}
           divergenceFlags={selectedAggregated?.divergenceFlags}
           latestMachine={selectedAggregated?.latestMachine}
+          onBack={() => setCurrentScreen('dashboard')}
+        />
+      )}
+
+      {currentScreen === 'approvals' && (
+        <ApprovalsScreen
+          approvals={approvals}
+          onDecide={handleDecideApproval}
           onBack={() => setCurrentScreen('dashboard')}
         />
       )}

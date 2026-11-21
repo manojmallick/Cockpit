@@ -130,3 +130,37 @@ export interface SnapshotResponse {
   projects: ProjectSummary[];
   machine?: MachineInfo;
 }
+
+export interface ApprovalRequest {
+  id: string;
+  sessionId: string;
+  projectId: string;
+  agent: string;
+  command: string;
+  diff?: string | null;
+  createdAt: string;
+  expiresAt: string;
+  machineId?: string;
+  machineName?: string;
+}
+
+export interface SessionSummary {
+  id: string;
+  projectId: string;
+  agent: string;
+  status: 'running' | 'waiting_approval' | 'completed' | 'stopped' | 'failed';
+  startTime: string;
+  endTime?: string | null;
+  hasPendingApproval: boolean;
+}
+
+export interface AuditLogEntry {
+  timestamp: string;
+  approvalId?: string | null;
+  projectId: string;
+  agent: string;
+  command: string;
+  decision: 'auto_allow' | 'approved' | 'rejected' | 'deny_policy' | 'timed_out';
+  deviceId?: string | null;
+  reason?: string | null;
+}

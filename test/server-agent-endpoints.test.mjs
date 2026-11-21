@@ -170,6 +170,45 @@ test('API v1 phone endpoints lifecycle', async () => {
     });
 
     assert.equal(missingRes.status, 404);
+
+    // 7. Sessions list endpoint
+    const sessionsHeaders = signRequest({
+      deviceId: 'phone-test-1',
+      deviceSecret,
+      method: 'GET',
+      path: '/api/v1/sessions',
+      body: '',
+      timestamp: Date.now()
+    });
+    const sessionsRes = await request(server, { path: '/api/v1/sessions', headers: sessionsHeaders });
+    assert.equal(sessionsRes.status, 200);
+    assert.ok(Array.isArray(sessionsRes.body.sessions));
+
+    // 8. Approvals list endpoint
+    const approvalsHeaders = signRequest({
+      deviceId: 'phone-test-1',
+      deviceSecret,
+      method: 'GET',
+      path: '/api/v1/approvals',
+      body: '',
+      timestamp: Date.now()
+    });
+    const approvalsRes = await request(server, { path: '/api/v1/approvals', headers: approvalsHeaders });
+    assert.equal(approvalsRes.status, 200);
+    assert.ok(Array.isArray(approvalsRes.body.approvals));
+
+    // 9. Audit log endpoint
+    const auditHeaders = signRequest({
+      deviceId: 'phone-test-1',
+      deviceSecret,
+      method: 'GET',
+      path: '/api/v1/audit',
+      body: '',
+      timestamp: Date.now()
+    });
+    const auditRes = await request(server, { path: '/api/v1/audit', headers: auditHeaders });
+    assert.equal(auditRes.status, 200);
+    assert.ok(Array.isArray(auditRes.body.audit));
   } finally {
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

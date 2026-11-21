@@ -25,6 +25,8 @@ interface DashboardScreenProps {
   machineInfo: MachineInfo | null;
   projects: ProjectSummary[];
   aggregatedProjects: AggregatedProject[];
+  pendingApprovalsCount?: number;
+  onOpenApprovals?: () => void;
   viewMode: 'machine' | 'fleet';
   onToggleViewMode: (mode: 'machine' | 'fleet') => void;
   onSelectMachine: (machineId: string) => void;
@@ -41,6 +43,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   machineInfo,
   projects,
   aggregatedProjects,
+  pendingApprovalsCount = 0,
+  onOpenApprovals,
   viewMode,
   onToggleViewMode,
   onSelectMachine,
@@ -157,6 +161,26 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </View>
         )}
       </View>
+
+      {/* Pending Approvals Urgent Alert Banner */}
+      {pendingApprovalsCount > 0 && (
+        <TouchableOpacity
+          style={styles.approvalsBanner}
+          onPress={onOpenApprovals}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.approvalsBannerIcon}>🛡️</Text>
+          <View style={styles.approvalsBannerTextContainer}>
+            <Text style={styles.approvalsBannerTitle}>
+              {pendingApprovalsCount} Agent Approval{pendingApprovalsCount > 1 ? 's' : ''} Pending
+            </Text>
+            <Text style={styles.approvalsBannerSubtext}>
+              Tap to review requested commands and approve/reject
+            </Text>
+          </View>
+          <Text style={styles.approvalsBannerArrow}>Review →</Text>
+        </TouchableOpacity>
+      )}
 
       {/* Health Stats Filter Row */}
       <View style={styles.filterRow}>
@@ -365,6 +389,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     paddingTop: Platform.OS === 'ios' ? 48 : 20
+  },
+  approvalsBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#37270b',
+    borderColor: '#d29922',
+    borderBottomWidth: 1,
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10
+  },
+  approvalsBannerIcon: {
+    fontSize: 20,
+    marginRight: 10
+  },
+  approvalsBannerTextContainer: {
+    flex: 1
+  },
+  approvalsBannerTitle: {
+    color: '#e3b341',
+    fontWeight: '700',
+    fontSize: 13
+  },
+  approvalsBannerSubtext: {
+    color: '#8b949e',
+    fontSize: 11
+  },
+  approvalsBannerArrow: {
+    color: '#58a6ff',
+    fontWeight: '700',
+    fontSize: 12
   },
   machineInfoRow: {
     flexDirection: 'row',
