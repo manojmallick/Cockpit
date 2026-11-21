@@ -1,0 +1,15 @@
+{
+  "name": "project-cockpit",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first tracker for all your projects and the AI agents working on them. Zero dependencies.",
+  "scripts": {
+    "scan": "node scanner.mjs",
+    "start": "node server.mjs",
+    "discover": "node discover.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,44 @@
+:root{--bg:#f6f7f9;--card:#fff;--ink:#16181d;--muted:#667085;--line:#e4e7ec;--accent:#3b5bdb;--high:#c92a2a;--high-bg:#ffe3e3;--warn:#b35c00;--warn-bg:#fff0d6;--info:#41607a;--info-bg:#e6eef5;--ok:#2b8a3e;--ok-bg:#e3f6e8;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#101216;--card:#181b21;--ink:#e8eaee;--muted:#98a2b3;--line:#2a2e37;--accent:#7c93f5;--high:#ff8787;--high-bg:#3a1c1c;--warn:#ffc078;--warn-bg:#3a2b14;--info:#9ab8d1;--info-bg:#1d2a35;--ok:#69db7c;--ok-bg:#16301d}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent);text-decoration:none}
+.top{display:flex;align-items:center;gap:20px;padding:12px 24px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font-weight:700;color:var(--ink);font-size:16px}
+.top nav{display:flex;gap:14px}.top nav a{color:var(--muted)}.top nav a.on{color:var(--ink);font-weight:600}
+.spacer{flex:1}.muted{color:var(--muted)}.small{font-size:12px}
+main{max-width:1180px;margin:0 auto;padding:24px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 12px;font:inherit;cursor:pointer}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}.btn:disabled{opacity:.5;cursor:wait}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.tile .n{font-size:26px;font-weight:700}.tile .l{color:var(--muted);font-size:12px}
+.filters{display:flex;gap:8px;margin:0 0 16px}
+.chipbtn{border:1px solid var(--line);background:var(--card);color:var(--muted);border-radius:999px;padding:4px 12px;cursor:pointer;font:inherit}
+.chipbtn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;color:var(--ink);cursor:pointer}
+.card:hover{border-color:var(--accent)}
+.card h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.chip{display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;background:var(--info-bg);color:var(--info);white-space:nowrap}
+.chip.high{background:var(--high-bg);color:var(--high)}.chip.warn{background:var(--warn-bg);color:var(--warn)}.chip.info{background:var(--info-bg);color:var(--info)}.chip.ok{background:var(--ok-bg);color:var(--ok)}
+.chip.plain{background:transparent;border:1px solid var(--line);color:var(--muted)}
+.mono{font-family:var(--mono);font-size:12px}
+.subj{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.panel h2{margin:0 0 10px;font-size:15px}
+h1{margin:0 0 4px;font-size:22px}
+.flag{border-left:3px solid var(--info);padding:6px 12px;margin:8px 0;background:var(--info-bg);border-radius:0 8px 8px 0}
+.flag.high{border-color:var(--high);background:var(--high-bg)}.flag.warn{border-color:var(--warn);background:var(--warn-bg)}
+.flag ul{margin:4px 0 0;padding-left:18px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:500;font-size:12px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:860px){.cols{grid-template-columns:1fr}}
+textarea{width:100%;min-height:380px;font:13px/1.55 var(--mono);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px;resize:vertical}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:4px 12px}.kv div:nth-child(odd){color:var(--muted)}
+pre.ex{white-space:pre-wrap;font:12px/1.5 var(--mono);color:var(--muted);margin:6px 0 0;max-height:220px;overflow:auto}
+.back{display:inline-block;margin-bottom:10px}
+
+h2.sec{margin:26px 0 10px;font-size:16px}
+.btn.small{padding:2px 8px;font-size:12px;white-space:nowrap}
+input[type=search]{font:inherit}

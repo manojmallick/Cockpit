@@ -1,0 +1,234 @@
+{
+  "staleDays": 30,
+  "recentCommits": 60,
+  "projects": [
+    {
+      "id": "homepilot",
+      "name": "HomePilot",
+      "group": "personal",
+      "path": "/Users/manojmallick/HomePilot"
+    },
+    {
+      "id": "kids",
+      "name": "Kids (EuroKids BrainPlay)",
+      "group": "personal",
+      "path": "/Users/manojmallick/kids"
+    },
+    {
+      "id": "sigmap",
+      "name": "SigMap",
+      "group": "personal",
+      "path": "/Users/manojmallick/sigmap"
+    },
+    {
+      "id": "sticky-note",
+      "name": "Sticky Note (Tab Notes)",
+      "group": "personal",
+      "path": "/Users/manojmallick/Documents/sticky-note"
+    },
+    {
+      "id": "techcast-studio",
+      "name": "TechCast Studio",
+      "group": "personal",
+      "path": "/Users/manojmallick/Documents/techcast-studio"
+    },
+    {
+      "id": "maccleaner",
+      "name": "MacCleaner",
+      "group": "personal",
+      "path": "/Users/manojmallick/maccleaner"
+    },
+    {
+      "id": "behind-the-profile",
+      "name": "Behind the Profile",
+      "group": "others",
+      "path": "/Users/manojmallick/Documents/behind-the-profile",
+      "client": "Behind the Profile"
+    },
+    {
+      "id": "work-ready",
+      "name": "WorkReady",
+      "group": "others",
+      "path": "/Users/manojmallick/Documents/work-ready",
+      "client": "Aumbram"
+    },
+    {
+      "id": "codex-handoff",
+      "name": "Codex handoff (Dinero Ceramics)",
+      "group": "others",
+      "path": "/Users/manojmallick/Downloads/codex-handoff",
+      "client": "Dinero Ceramics"
+    },
+    {
+      "id": "fidua",
+      "name": "FIDUA workspace (docs, plans, dossiers)",
+      "group": "others",
+      "path": "/Users/manojmallick/Documents/fidua",
+      "client": "FIDUA",
+      "kind": "workspace"
+    },
+    {
+      "id": "aumbram-workspace",
+      "name": "Aumbram workspace (plans, audits, checklists)",
+      "group": "others",
+      "client": "Aumbram",
+      "kind": "workspace",
+      "path": "/Users/manojmallick/Documents/GitHub",
+      "statusHub": "aumbram-project-status"
+    },
+    {
+      "id": "aumbrum-admin-backend",
+      "name": "AUMBRUM_ADMIN_BACKEND",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/AUMBRUM_ADMIN_BACKEND"
+    },
+    {
+      "id": "aumbrum-admin-frontend",
+      "name": "AUMBRUM_ADMIN_FRONTEND",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/AUMBRUM_ADMIN_FRONTEND"
+    },
+    {
+      "id": "aumbrum-chat-backend",
+      "name": "AUMBRUM_CHAT_BACKEND",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/AUMBRUM_CHAT_BACKEND"
+    },
+    {
+      "id": "aumbrum-notification-backend",
+      "name": "AUMBRUM_NOTIFICATION_BACKEND",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/AUMBRUM_NOTIFICATION_BACKEND"
+    },
+    {
+      "id": "aumbrum-user-backend",
+      "name": "AUMBRUM_USER_BACKEND",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/AUMBRUM_USER_BACKEND"
+    },
+    {
+      "id": "aumbrum-user-frontend",
+      "name": "AUMBRUM_USER_FRONTEND",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/AUMBRUM_USER_FRONTEND"
+    },
+    {
+      "id": "aumbrum-vendor-backend",
+      "name": "AUMBRUM_VENDOR_BACKEND",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/AUMBRUM_VENDOR_BACKEND"
+    },
+    {
+      "id": "aumbrum-vendor-frontend",
+      "name": "AUMBRUM_VENDOR_FRONTEND",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/AUMBRUM_VENDOR_FRONTEND"
+    },
+    {
+      "id": "mobile-application",
+      "name": "MOBILE-APPLICATION",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/MOBILE-APPLICATION"
+    },
+    {
+      "id": "aumbram-analytics",
+      "name": "aumbram-analytics",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/aumbram-analytics"
+    },
+    {
+      "id": "aumbram-landing",
+      "name": "aumbram-landing",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/aumbram-landing"
+    },
+    {
+      "id": "aumbram-telemetry",
+      "name": "aumbram-telemetry",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/aumbram-telemetry"
+    },
+    {
+      "id": "azure-agents",
+      "name": "azure-agents",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/azure-agents"
+    },
+    {
+      "id": "dev-stack",
+      "name": "dev-stack",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/dev-stack"
+    },
+    {
+      "id": "aumbram-analytics-solution-2026-10-29",
+      "name": "AUMBRAM_ANALYTICS_SOLUTION_2026-10-29",
+      "group": "others",
+      "client": "Aumbram",
+      "path": "/Users/manojmallick/Documents/GitHub/AUMBRAM_ANALYTICS_SOLUTION_2026-10-29"
+    },
+    {
+      "id": "fidua-integration-core",
+      "name": "fidua/integration-core",
+      "group": "others",
+      "client": "FIDUA",
+      "path": "/Users/manojmallick/Documents/fidua/integrations/integration-core"
+    },
+    {
+      "id": "fidua-integration-template",
+      "name": "fidua/integration-template",
+      "group": "others",
+      "client": "FIDUA",
+      "path": "/Users/manojmallick/Documents/fidua/integrations/integration-template"
+    },
+    {
+      "id": "fidua-tink-client",
+      "name": "fidua/tink-client",
+      "group": "others",
+      "client": "FIDUA",
+      "path": "/Users/manojmallick/Documents/fidua/integrations/tink-client"
+    },
+    {
+      "id": "fidua-signicat-client",
+      "name": "fidua/signicat-client",
+      "group": "others",
+      "client": "FIDUA",
+      "path": "/Users/manojmallick/Documents/fidua/integrations/signicat-client"
+    },
+    {
+      "id": "fidua-dilisense-client",
+      "name": "fidua/dilisense-client",
+      "group": "others",
+      "client": "FIDUA",
+      "path": "/Users/manojmallick/Documents/fidua/integrations/dilisense-client"
+    }
+  ],
+  "discover": {
+    "roots": [
+      "/Users/manojmallick",
+      "/Users/manojmallick/Documents",
+      "/Users/manojmallick/Downloads"
+    ],
+    "maxDepth": 3,
+    "ownOwners": [
+      "manojmallick",
+      "behindtheprofile",
+      "aumbram",
+      "learnhubplay"
+    ]
+  }
+}
