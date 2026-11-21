@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getProjectSessions } from './agent-logs.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -243,7 +244,7 @@ function scanWorkspace(proj, base) {
   if (sensitive.length) flags.push({ level: 'warn', code: 'sensitive-folders', message: 'Folders with certificate / environment / key-like names sit next to the repos. Contents were not inspected. Keep them out of git and out of agents\' reach.', evidence: sensitive });
   if (!setup.contextFiles.some((x) => /CLAUDE|AGENTS|GEMINI/i.test(x))) flags.push({ level: 'info', code: 'no-agent-instructions', message: 'No workspace-level CLAUDE.md / AGENTS.md.' });
   return { ...base, summary: `Workspace folder that holds ${docs.length} planning/status documents and sits next to the project repos.`, setup: { ...setup, stack: [] }, git: { isRepo: false, dirty: { total: 0, modeOnly: 0, topDirs: [] } },
-    workspace: { docs: docs.slice(0, 60), docCount: docs.length, latestDocAt: docs[0]?.mtime || null, siblings, sensitive }, agents: [], hints: [], flags, health: flags.some((f) => f.level === 'warn') ? 'watch' : 'ok' };
+    workspace: { docs: docs.slice(0, 60), docCount: docs.length, latestDocAt: docs[0]?.mtime || null, siblings, sensitive }, agents: [], agentSessions: getProjectSessions(proj.path, { limit: 10 }), hints: [], flags, health: flags.some((f) => f.level === 'warn') ? 'watch' : 'ok' };
 }
 
 function scanProject(proj, cfg) {
@@ -294,6 +295,7 @@ function scanProject(proj, cfg) {
     out.agents = [];
     out.git.dirty = { total: 0, modified: 0, untracked: 0, deleted: 0, staged: 0, modeOnly: 0, binary: 0, added: 0, removed: 0, topDirs: [] };
   }
+  out.agentSessions = getProjectSessions(proj.path, { limit: 10 });
   out.flags = computeFlags(out, cfg);
   out.health = out.flags.some((x) => x.level === 'high') ? 'attention' : out.flags.some((x) => x.level === 'warn') ? 'watch' : 'ok';
   return out;

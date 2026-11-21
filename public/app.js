@@ -212,6 +212,27 @@ function renderProject(id) {
           ['Agent instructions', (p.setup?.contextFiles || []).join(', ') || 'none'],
         ]))),
 
+    section('Agent Sessions (logs: Claude Code, Codex, Antigravity)',
+      (!p.agentSessions || p.agentSessions.length === 0) ? h('p', { class: 'muted' }, 'No local agent session logs found for this project.') :
+        h('table', {},
+          h('thead', {}, h('tr', {}, ['When', 'Agent & Account', 'Commands', 'Touched Files', 'Claimed Outcome'].map((x) => h('th', {}, x)))),
+          h('tbody', {}, p.agentSessions.map((s) => h('tr', {},
+            h('td', { class: 'muted small', style: 'white-space:nowrap' }, ago(s.start || s.end)),
+            h('td', {},
+              chip(s.agent, 'ok'),
+              s.account ? h('div', { class: 'muted small' }, s.account) : null,
+              s.model ? h('div', { class: 'muted small mono' }, s.model) : null),
+            h('td', {},
+              s.commandsRun && s.commandsRun.length ?
+                h('div', { class: 'mono small', style: 'max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap' }, s.commandsRun.slice(0, 3).join('; ')) :
+                h('span', { class: 'muted' }, '–')),
+            h('td', {},
+              s.filesTouched && s.filesTouched.length ?
+                h('div', { class: 'mono small', style: 'max-width:220px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap' }, s.filesTouched.slice(0, 3).map((f) => f.split('/').pop()).join(', ')) :
+                h('span', { class: 'muted' }, '–')),
+            h('td', { class: 'small', style: 'max-width:280px' }, s.claimedOutcome || h('span', { class: 'muted' }, '–'))
+          ))))),
+
     p.workspace ? null : section('Recent commits',
       !g.isRepo ? h('p', { class: 'muted' }, 'No git history.') :
         h('table', {}, h('thead', {}, h('tr', {}, ['When', 'Hash', 'By', 'Subject', 'Files', 'Tests'].map((x) => h('th', {}, x)))),
