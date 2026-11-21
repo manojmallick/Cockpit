@@ -58,7 +58,7 @@ export const ApprovalsScreen: React.FC<ApprovalsScreenProps> = ({
               <View style={styles.cardHeader}>
                 <View style={styles.agentBadge}>
                   <Text style={styles.agentBadgeText}>
-                    🤖 {item.agent.toUpperCase()}
+                    🤖 {(item.agent || 'agent').toUpperCase()}
                   </Text>
                 </View>
                 <Text style={styles.machineTag}>

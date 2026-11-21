@@ -93,7 +93,7 @@ export function completePairing({ code, deviceId, deviceName, devicesFile, pairi
   }
 
   const cleanInput = String(code || '').trim().toUpperCase();
-  const targetCode = activePairing.code.toUpperCase();
+  const targetCode = String(activePairing.code || '').toUpperCase();
 
   const isMatch = cleanInput.length === targetCode.length &&
     crypto.timingSafeEqual(Buffer.from(cleanInput), Buffer.from(targetCode));

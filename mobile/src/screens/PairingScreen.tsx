@@ -40,7 +40,7 @@ export const PairingScreen: React.FC<PairingScreenProps> = ({
       setError('Host IP or hostname is required');
       return;
     }
-    const cleanCode = code.replace(/[^A-Za-z0-9]/g, '');
+    const cleanCode = (code || '').replace(/[^A-Za-z0-9]/g, '');
     if (cleanCode.length !== 8) {
       setError('Pairing code must be 8 alphanumeric characters');
       return;
@@ -117,7 +117,7 @@ export const PairingScreen: React.FC<PairingScreenProps> = ({
           <TextInput
             style={[styles.input, styles.codeInput]}
             value={code}
-            onChangeText={(t) => setCode(t.toUpperCase())}
+            onChangeText={(t) => setCode((t || '').toUpperCase())}
             placeholder="ABCD-1234"
             placeholderTextColor="#8b949e"
             autoCapitalize="characters"

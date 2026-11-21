@@ -129,7 +129,7 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
           )}
           <View style={styles.healthTag}>
             <Text style={[styles.healthTagText, project.health === 'attention' ? styles.textAttention : project.health === 'watch' ? styles.textWatch : styles.textOk]}>
-              {project.health.toUpperCase()}
+              {(project.health || 'ok').toUpperCase()}
             </Text>
           </View>
         </View>
@@ -332,7 +332,7 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
                       flag.level === 'high' ? styles.textAttention : styles.textWatch
                     ]}
                   >
-                    [{flag.level.toUpperCase()}] {flag.label}
+                    [{(flag.level || 'info').toUpperCase()}] {flag.label}
                   </Text>
                   {flag.evidence && (
                     <Text style={styles.verifFlagEvidence}>{flag.evidence}</Text>
@@ -460,7 +460,7 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
               <View key={idx} style={styles.flagItem}>
                 <View style={styles.flagHeader}>
                   <Text style={[styles.flagSeverity, flag.severity === 'high' ? styles.textAttention : styles.textWatch]}>
-                    [{flag.severity.toUpperCase()}]
+                    [{(flag.severity || 'warn').toUpperCase()}]
                   </Text>
                   <Text style={styles.flagLabel}>{flag.label}</Text>
                 </View>
@@ -495,7 +495,7 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
               <View key={idx} style={styles.sessionItem}>
                 <View style={styles.sessionHeader}>
                   <Text style={styles.sessionAgent}>
-                    🤖 {session.agent.toUpperCase()}
+                    🤖 {(session.agent || 'agent').toUpperCase()}
                     {session.account ? ` (${session.account})` : ''}
                   </Text>
                   <Text style={styles.sessionTime}>

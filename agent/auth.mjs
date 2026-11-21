@@ -27,7 +27,7 @@ export function signRequest({
 }) {
   const ts = String(timestamp);
   const bodyHash = crypto.createHash('sha256').update(body || '').digest('hex');
-  const canonical = `${method.toUpperCase()}\n${reqPath}\n${ts}\n${bodyHash}`;
+  const canonical = `${String(method || 'GET').toUpperCase()}\n${reqPath}\n${ts}\n${bodyHash}`;
   const signature = crypto.createHmac('sha256', deviceSecret).update(canonical).digest('hex');
 
   return {
@@ -141,7 +141,7 @@ export function verifyRequest({
 
   // 2. Verify HMAC signature against canonical request
   const bodyHash = crypto.createHash('sha256').update(body || '').digest('hex');
-  const canonical = `${method.toUpperCase()}\n${reqPath}\n${timestamp}\n${bodyHash}`;
+  const canonical = `${String(method || 'GET').toUpperCase()}\n${reqPath}\n${timestamp}\n${bodyHash}`;
   const expectedSig = crypto.createHmac('sha256', token).update(canonical).digest('hex');
 
   const sigBuf = Buffer.from(signature);

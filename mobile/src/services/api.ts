@@ -134,7 +134,7 @@ export async function createSignedHeaders(
 ): Promise<Record<string, string>> {
   const ts = String(timestamp);
   const bodyHash = await sha256Hex(body);
-  const canonical = `${method.toUpperCase()}\n${reqPath}\n${ts}\n${bodyHash}`;
+  const canonical = `${String(method || 'GET').toUpperCase()}\n${reqPath}\n${ts}\n${bodyHash}`;
   const signature = await hmacSha256Hex(machine.deviceSecret, canonical);
 
   return {
@@ -160,7 +160,7 @@ export async function pairMachine({
   deviceName?: string;
 }): Promise<PairedMachine> {
   const effectiveDeviceId = deviceId || `android-${Math.random().toString(36).substring(2, 10)}`;
-  const cleanCode = code.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  const cleanCode = String(code || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   const url = `http://${host}:${port}/api/v1/pair`;
 
   const res = await fetch(url, {

@@ -266,7 +266,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <Text style={styles.projectName}>{item.name}</Text>
                 <View style={[styles.healthBadge, getHealthBadgeStyle(item.health)]}>
                   <Text style={[styles.healthBadgeText, getHealthTextStyle(item.health)]}>
-                    {item.health.toUpperCase()}
+                    {(item.health || 'ok').toUpperCase()}
                   </Text>
                 </View>
               </View>
@@ -338,7 +338,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                 <Text style={styles.projectName}>{item.name}</Text>
                 <View style={[styles.healthBadge, getHealthBadgeStyle(item.health)]}>
                   <Text style={[styles.healthBadgeText, getHealthTextStyle(item.health)]}>
-                    {item.health.toUpperCase()}
+                    {(item.health || 'ok').toUpperCase()}
                   </Text>
                 </View>
               </View>
