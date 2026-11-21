@@ -18,25 +18,109 @@ import type {
   ScreenStatus
 } from '../types';
 
+let expoCrypto: any = null;
+function getExpoCrypto(): any {
+  if (globalThis.crypto && (globalThis.crypto as any).subtle) {
+    return null;
+  }
+  if (expoCrypto === null) {
+    try {
+      // Lazy load expo-crypto in React Native environments where subtle is absent
+      expoCrypto = require('expo-crypto');
+    } catch {
+      expoCrypto = false;
+    }
+  }
+  return expoCrypto || null;
+}
+
+async function digestRaw(data: Uint8Array): Promise<Uint8Array> {
+  const ec = getExpoCrypto();
+  if (ec && typeof ec.digest === 'function') {
+    const ab = await ec.digest(ec.CryptoDigestAlgorithm.SHA256, data);
+    return new Uint8Array(ab);
+  }
+  if (globalThis.crypto && (globalThis.crypto as any).subtle && typeof (globalThis.crypto as any).subtle.digest === 'function') {
+    const ab = await (globalThis.crypto as any).subtle.digest('SHA-256', data);
+    return new Uint8Array(ab);
+  }
+  if (typeof process !== 'undefined' && process.versions && process.versions.node) {
+    try {
+      const nodeCrypto = require('node:crypto');
+      const hash = nodeCrypto.createHash('sha256').update(Buffer.from(data)).digest();
+      return new Uint8Array(hash);
+    } catch {}
+  }
+  throw new Error('No cryptographic SHA-256 implementation available in this environment');
+}
+
 async function sha256Hex(data: string): Promise<string> {
+  const ec = getExpoCrypto();
+  if (ec && typeof ec.digestStringAsync === 'function') {
+    return await ec.digestStringAsync(ec.CryptoDigestAlgorithm.SHA256, data || '');
+  }
   const enc = new TextEncoder();
-  const buf = await globalThis.crypto.subtle.digest('SHA-256', enc.encode(data || ''));
-  return Array.from(new Uint8Array(buf))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  const raw = await digestRaw(enc.encode(data || ''));
+  return Array.from(raw).map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 async function hmacSha256Hex(secret: string, data: string): Promise<string> {
+  // 1. Try WebCrypto if available
+  if (globalThis.crypto && (globalThis.crypto as any).subtle?.importKey && (globalThis.crypto as any).subtle?.sign) {
+    try {
+      const enc = new TextEncoder();
+      const key = await (globalThis.crypto as any).subtle.importKey(
+        'raw',
+        enc.encode(secret),
+        { name: 'HMAC', hash: 'SHA-256' },
+        false,
+        ['sign']
+      );
+      const sigBuf = await (globalThis.crypto as any).subtle.sign('HMAC', key, enc.encode(data));
+      return Array.from(new Uint8Array(sigBuf))
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+    } catch {
+      // Fall through to RFC 2104
+    }
+  }
+
+  // 2. Try Node crypto if available
+  if (typeof process !== 'undefined' && process.versions && process.versions.node) {
+    try {
+      const nodeCrypto = require('node:crypto');
+      return nodeCrypto.createHmac('sha256', secret).update(data).digest('hex');
+    } catch {}
+  }
+
+  // 3. RFC 2104 HMAC-SHA256 via digestRaw (Expo Crypto on React Native)
   const enc = new TextEncoder();
-  const key = await globalThis.crypto.subtle.importKey(
-    'raw',
-    enc.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  );
-  const sigBuf = await globalThis.crypto.subtle.sign('HMAC', key, enc.encode(data));
-  return Array.from(new Uint8Array(sigBuf))
+  let keyBytes: any = enc.encode(secret);
+  if (keyBytes.length > 64) {
+    keyBytes = await digestRaw(keyBytes);
+  }
+  const kPad = new Uint8Array(64);
+  kPad.set(keyBytes);
+
+  const ipad = new Uint8Array(64);
+  const opad = new Uint8Array(64);
+  for (let i = 0; i < 64; i++) {
+    ipad[i] = kPad[i] ^ 0x36;
+    opad[i] = kPad[i] ^ 0x5c;
+  }
+
+  const msgBytes = enc.encode(data);
+  const inner = new Uint8Array(64 + msgBytes.length);
+  inner.set(ipad, 0);
+  inner.set(msgBytes, 64);
+  const innerHash = await digestRaw(inner);
+
+  const outer = new Uint8Array(64 + 32);
+  outer.set(opad, 0);
+  outer.set(innerHash, 64);
+  const outerHash = await digestRaw(outer);
+
+  return Array.from(outerHash)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 }
