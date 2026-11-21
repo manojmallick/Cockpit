@@ -11,7 +11,7 @@ import { detectAgent } from './scanner.mjs';
 
 const run = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const PRUNE = new Set(['node_modules', 'Library', 'Applications', 'Pictures', 'Music', 'Movies', 'Public', 'venv', 'dist', 'build', 'Pods', 'target', '__pycache__', 'vendor', 'coverage']);
+const PRUNE = new Set(['node_modules', 'Library', 'Applications', 'Pictures', 'Music', 'Movies', 'Public', 'venv', 'dist', 'build', 'Pods', 'target', '__pycache__', 'vendor', 'coverage', '.Trash', '.npm', '.cache', '.cargo', '.rustup', '.local']);
 const NONGIT_MARKERS = ['package.json', 'pom.xml', 'build.gradle', 'pyproject.toml', 'requirements.txt', 'Cargo.toml', 'go.mod', 'Package.swift', 'Dockerfile'];
 const SENSITIVE_NAME_RE = /cert|(^|[^a-z])env|secret|key|credential|firebase|token|keystore/i;
 
@@ -27,22 +27,79 @@ async function git(cwd, args, timeout = 15000) {
 }
 const exists = (p) => { try { fs.accessSync(p); return true; } catch { return false; } };
 const sanitizeUrl = (u) => (u || '').replace(/\/\/[^@/\s]+@/, '//').trim();
-function normRemote(u) {
+
+export function normRemote(u) {
   if (!u) return null;
   let s = sanitizeUrl(u).replace(/^git@([^:]+):/, '$1/').replace(/^[a-z+]+:\/\//i, '').replace(/\.git$/i, '').replace(/\/$/, '');
+  // Normalize Azure DevOps formats so HTTPS and SSH point to identical remote keys:
+  s = s.replace(/^ssh\.dev\.azure\.com\/(?:v3\/)?/i, 'dev.azure.com/');
+  s = s.replace(/([^/]+)\.visualstudio\.com\/(?:defaultcollection\/)?/i, 'dev.azure.com/$1/');
+  s = s.replace(/\/_git\//i, '/');
   return s.toLowerCase();
 }
-function ownerOf(u) {
-  const az = (u || '').match(/dev\.azure\.com\/([^/]+)\//) || (u || '').match(/([^/.@]+)\.visualstudio\.com/);
-  if (az) return az[1].toLowerCase();
-  const m = (u || '').match(/[:/]([^/:]+)\/[^/]+?(?:\.git)?\/?$/); return m ? m[1].toLowerCase() : null;
+
+export function ownerOf(u) {
+  if (!u) return null;
+  const sanitized = sanitizeUrl(u);
+
+  // 1. Azure DevOps with visualstudio.com: org is the subdomain
+  const vsMatch = sanitized.match(/([^/.@]+)\.visualstudio\.com/i);
+  if (vsMatch && vsMatch[1].toLowerCase() !== '_git') return vsMatch[1].toLowerCase();
+
+  // 2. Azure DevOps with ssh.dev.azure.com:v3/{org}/...
+  const azSsh = sanitized.match(/(?:^|[@/])ssh\.dev\.azure\.com:(?:v3\/)?([^/]+)/i) ||
+                sanitized.match(/ssh\.dev\.azure\.com\/v3\/([^/]+)/i);
+  if (azSsh && azSsh[1].toLowerCase() !== '_git') return azSsh[1].toLowerCase();
+
+  // 3. Azure DevOps with dev.azure.com/{org}/...
+  const azHttps = sanitized.match(/dev\.azure\.com\/([^/]+)/i);
+  if (azHttps && azHttps[1].toLowerCase() !== '_git') return azHttps[1].toLowerCase();
+
+  // 4. Remote ending in /_git/{repo}: strip /_git/{repo} and take the immediate preceding segment
+  const noGit = sanitized.replace(/\/_git\/[^/]+?(?:\.git)?\/?$/i, '');
+  if (noGit !== sanitized) {
+    const m = noGit.match(/[:/]([^/:]+)\/?$/);
+    if (m && m[1].toLowerCase() !== '_git') return m[1].toLowerCase();
+  }
+
+  // 5. Standard remote: take the second-to-last segment (owner before repo)
+  const m = sanitized.match(/[:/]([^/:]+)\/[^/]+?(?:\.git)?\/?$/);
+  if (m) {
+    const candidate = m[1].toLowerCase();
+    if (candidate !== '_git') return candidate;
+    const beforeGit = sanitized.match(/[:/]([^/:]+)\/_git\/[^/]+?(?:\.git)?\/?$/);
+    if (beforeGit) return beforeGit[1].toLowerCase();
+  }
+  return null;
 }
+
+export function sanitizeCache(cache, ttl, now = Date.now()) {
+  const result = {};
+  if (!cache || typeof cache !== 'object') return result;
+  for (const [key, item] of Object.entries(cache)) {
+    if (!item || typeof item !== 'object') continue;
+    if (!item.inspectedAt || now - item.inspectedAt >= ttl) continue;
+    // Repair stale _git owner
+    if (item.owner === '_git' || (item.owner == null && item.remote)) {
+      item.owner = ownerOf(item.remote);
+    }
+    if (item.remote && (!item.remoteKey || item.remoteKey.includes('_git'))) {
+      item.remoteKey = normRemote(item.remote);
+    }
+    result[key] = item;
+  }
+  return result;
+}
+
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 // ---------- walk ----------
 export function walk(roots, maxDepth, deadline = Infinity) {
   const repos = [], nonGit = [], seen = new Set(); let truncated = false;
-  const stack = roots.map((r) => ({ dir: toLocal(r), depth: 0, inRepo: null }));
+  // Deduplicate roots: avoid descending twice if one root is a subdirectory of another
+  const localRoots = [...new Set(roots.map((r) => path.resolve(toLocal(r))))];
+  const dedupedRoots = localRoots.filter((r, _, arr) => !arr.some((other) => other !== r && r.startsWith(other + path.sep)));
+  const stack = dedupedRoots.map((dir) => ({ dir, depth: 0, inRepo: null }));
   while (stack.length) {
     if (Date.now() > deadline) { truncated = true; break; }
     const { dir, depth, inRepo } = stack.pop();
@@ -123,13 +180,18 @@ export async function discover({ configPath, dataDir, concurrency = 14, budgetMs
   const walkFile = path.join(dataDir, 'discover-walk.json'), cacheFile = path.join(dataDir, 'discover-cache.json');
   const readJ = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   let walked = resume ? readJ(walkFile) : null;
-  if (!walked) { walked = walk(dcfg.roots, dcfg.maxDepth || 3, t0 + Math.min(budgetMs, 100000)); fs.writeFileSync(walkFile, JSON.stringify(walked)); }
+  if (walked && (!walked.scannedAt || Date.now() - walked.scannedAt > (Number(process.env.COCKPIT_CACHE_TTL_MS) || 3600000))) walked = null;
+  if (!walked) {
+    walked = walk(dcfg.roots, dcfg.maxDepth || 3, t0 + Math.min(budgetMs, 100000));
+    walked.scannedAt = Date.now();
+    fs.writeFileSync(walkFile, JSON.stringify(walked));
+  }
   const { repos, nonGit } = walked;
   const nested = repos.filter((r) => r.nestedIn && !r.gitIsFile);
   const cand = repos.filter((r) => !(r.nestedIn && !r.gitIsFile));
-  const cache0 = (resume && readJ(cacheFile)) || {};
+  const cache0 = readJ(cacheFile) || {};
   const ttl = Number(process.env.COCKPIT_CACHE_TTL_MS) || 3600000;
-  const cache = Object.fromEntries(Object.entries(cache0).filter(([, c]) => !c.inspectedAt || Date.now() - c.inspectedAt < ttl));
+  const cache = process.env.COCKPIT_NO_CACHE === '1' ? {} : sanitizeCache(cache0, ttl);
   const ownSeed = new Set((dcfg.ownOwners || []).map((x) => x.toLowerCase()));
   const todo = cand.filter((r) => !cache[r.local]);
   await pool(todo, concurrency, async (r) => { const i = await inspect(r, ownSeed); cache[r.local] = i; return i; }, t0 + budgetMs);
