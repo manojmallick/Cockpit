@@ -1,0 +1,362 @@
+// mobile/src/screens/ProjectDetailScreen.tsx: Detailed project inspection with Git status, flags, safe commands, and agent logs.
+
+import React from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  ScrollView,
+  TouchableOpacity,
+  Platform
+} from 'react-native';
+import type { ProjectDetail } from '../types';
+
+interface ProjectDetailScreenProps {
+  project: ProjectDetail;
+  onBack: () => void;
+}
+
+export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
+  project,
+  onBack
+}) => {
+  return (
+    <View style={styles.container}>
+      {/* Top Navigation */}
+      <View style={styles.navBar}>
+        <TouchableOpacity style={styles.backButton} onPress={onBack}>
+          <Text style={styles.backButtonText}>← Back</Text>
+        </TouchableOpacity>
+        <Text style={styles.navTitle} numberOfLines={1}>
+          {project.name}
+        </Text>
+        <View style={styles.healthTag}>
+          <Text style={[styles.healthTagText, project.health === 'attention' ? styles.textAttention : project.health === 'watch' ? styles.textWatch : styles.textOk]}>
+            {project.health.toUpperCase()}
+          </Text>
+        </View>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Repository Meta Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Repository</Text>
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Path:</Text>
+            <Text style={styles.rowValue} numberOfLines={2}>
+              {project.path}
+            </Text>
+          </View>
+          {project.remoteUrl && (
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Remote:</Text>
+              <Text style={styles.rowValue} numberOfLines={1}>
+                {project.remoteUrl}
+              </Text>
+            </View>
+          )}
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Branch:</Text>
+            <Text style={styles.rowValue}>
+              {project.branch || 'detached HEAD'}
+            </Text>
+          </View>
+        </View>
+
+        {/* Uncommitted Files Card */}
+        {project.uncommittedCount > 0 && (
+          <View style={styles.card}>
+            <Text style={[styles.cardTitle, styles.warningTitle]}>
+              Uncommitted Changes ({project.uncommittedCount})
+            </Text>
+            {project.uncommittedFiles && project.uncommittedFiles.length > 0 ? (
+              project.uncommittedFiles.map((file, idx) => (
+                <Text key={idx} style={styles.monoItem}>
+                  • {file}
+                </Text>
+              ))
+            ) : (
+              <Text style={styles.subtext}>Files pending commit</Text>
+            )}
+          </View>
+        )}
+
+        {/* Flags Card */}
+        {project.flags && project.flags.length > 0 && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Flags & Insights ({project.flags.length})</Text>
+            {project.flags.map((flag, idx) => (
+              <View key={idx} style={styles.flagItem}>
+                <View style={styles.flagHeader}>
+                  <Text style={[styles.flagSeverity, flag.severity === 'high' ? styles.textAttention : styles.textWatch]}>
+                    [{flag.severity.toUpperCase()}]
+                  </Text>
+                  <Text style={styles.flagLabel}>{flag.label}</Text>
+                </View>
+                {flag.evidence && (
+                  <Text style={styles.flagEvidence}>{flag.evidence}</Text>
+                )}
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Safe Commands / Test Runner Design Preview */}
+        {project.safeCommands && project.safeCommands.length > 0 && (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Safe Verification Commands</Text>
+            <Text style={styles.subtext}>Pre-approved test commands (Phase 5 safe runner):</Text>
+            {project.safeCommands.map((cmd, idx) => (
+              <View key={idx} style={styles.commandBlock}>
+                <Text style={styles.commandText}>$ {cmd}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Agent Sessions Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>
+            Agent Sessions ({project.sessions ? project.sessions.length : 0})
+          </Text>
+          {project.sessions && project.sessions.length > 0 ? (
+            project.sessions.map((session, idx) => (
+              <View key={idx} style={styles.sessionItem}>
+                <View style={styles.sessionHeader}>
+                  <Text style={styles.sessionAgent}>
+                    🤖 {session.agent.toUpperCase()}
+                    {session.account ? ` (${session.account})` : ''}
+                  </Text>
+                  <Text style={styles.sessionTime}>
+                    {session.startTime ? session.startTime.substring(0, 16).replace('T', ' ') : ''}
+                  </Text>
+                </View>
+
+                {session.claimedOutcome && (
+                  <View style={styles.outcomeBox}>
+                    <Text style={styles.outcomeLabel}>Claimed Outcome:</Text>
+                    <Text style={styles.outcomeText}>{session.claimedOutcome}</Text>
+                  </View>
+                )}
+
+                {session.commandsRun && session.commandsRun.length > 0 && (
+                  <View style={styles.sessionSection}>
+                    <Text style={styles.sectionLabel}>Commands ({session.commandsRun.length}):</Text>
+                    {session.commandsRun.map((cmd, cIdx) => (
+                      <Text key={cIdx} style={styles.commandText} numberOfLines={1}>
+                        $ {cmd}
+                      </Text>
+                    ))}
+                  </View>
+                )}
+
+                {session.filesTouched && session.filesTouched.length > 0 && (
+                  <View style={styles.sessionSection}>
+                    <Text style={styles.sectionLabel}>Files Touched ({session.filesTouched.length}):</Text>
+                    <Text style={styles.monoSubtext} numberOfLines={2}>
+                      {session.filesTouched.join(', ')}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            ))
+          ) : (
+            <Text style={styles.subtext}>No recent agent sessions recorded for this project.</Text>
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#0d1117'
+  },
+  navBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#161b22',
+    borderBottomColor: '#30363d',
+    borderBottomWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    paddingTop: Platform.OS === 'ios' ? 48 : 20
+  },
+  backButton: {
+    paddingRight: 12
+  },
+  backButtonText: {
+    color: '#58a6ff',
+    fontSize: 15,
+    fontWeight: '600'
+  },
+  navTitle: {
+    flex: 1,
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#f0f6fc',
+    textAlign: 'center'
+  },
+  healthTag: {
+    paddingHorizontal: 6,
+    paddingVertical: 2
+  },
+  healthTagText: {
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  textAttention: {
+    color: '#ff7b72'
+  },
+  textWatch: {
+    color: '#e3b341'
+  },
+  textOk: {
+    color: '#56d364'
+  },
+  scrollContent: {
+    padding: 16
+  },
+  card: {
+    backgroundColor: '#161b22',
+    borderColor: '#30363d',
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 14,
+    marginBottom: 14
+  },
+  cardTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#c9d1d9',
+    marginBottom: 10
+  },
+  warningTitle: {
+    color: '#e3b341'
+  },
+  row: {
+    flexDirection: 'row',
+    marginBottom: 6
+  },
+  rowLabel: {
+    width: 65,
+    fontSize: 12,
+    color: '#8b949e',
+    fontWeight: '600'
+  },
+  rowValue: {
+    flex: 1,
+    fontSize: 12,
+    color: '#f0f6fc',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
+  },
+  monoItem: {
+    fontSize: 12,
+    color: '#e3b341',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    marginBottom: 4
+  },
+  subtext: {
+    fontSize: 12,
+    color: '#8b949e'
+  },
+  flagItem: {
+    backgroundColor: '#0d1117',
+    borderColor: '#21262d',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 10,
+    marginBottom: 8
+  },
+  flagHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4
+  },
+  flagSeverity: {
+    fontSize: 11,
+    fontWeight: '700',
+    marginRight: 6
+  },
+  flagLabel: {
+    fontSize: 13,
+    color: '#f0f6fc',
+    fontWeight: '600'
+  },
+  flagEvidence: {
+    fontSize: 11,
+    color: '#8b949e',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    marginTop: 4
+  },
+  commandBlock: {
+    backgroundColor: '#0d1117',
+    borderColor: '#21262d',
+    borderWidth: 1,
+    borderRadius: 4,
+    padding: 8,
+    marginTop: 6
+  },
+  commandText: {
+    color: '#58a6ff',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontSize: 12
+  },
+  sessionItem: {
+    backgroundColor: '#0d1117',
+    borderColor: '#21262d',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 12,
+    marginBottom: 10
+  },
+  sessionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 6
+  },
+  sessionAgent: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#58a6ff'
+  },
+  sessionTime: {
+    fontSize: 11,
+    color: '#8b949e'
+  },
+  outcomeBox: {
+    backgroundColor: '#161b22',
+    borderRadius: 4,
+    padding: 8,
+    marginBottom: 8
+  },
+  outcomeLabel: {
+    fontSize: 10,
+    color: '#8b949e',
+    fontWeight: '700',
+    textTransform: 'uppercase'
+  },
+  outcomeText: {
+    fontSize: 12,
+    color: '#56d364',
+    marginTop: 2
+  },
+  sessionSection: {
+    marginTop: 6
+  },
+  sectionLabel: {
+    fontSize: 11,
+    color: '#8b949e',
+    fontWeight: '600',
+    marginBottom: 2
+  },
+  monoSubtext: {
+    fontSize: 11,
+    color: '#c9d1d9',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
+  }
+});
