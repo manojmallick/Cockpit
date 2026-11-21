@@ -253,7 +253,7 @@ export default function App() {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor="#0d1117" />
+      <StatusBar barStyle="light-content" />
 
       {currentScreen === 'pairing' && (
         <PairingScreen
