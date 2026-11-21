@@ -1,0 +1,17 @@
+[Unit]
+Description=Project Cockpit Machine Agent
+After=network.target
+
+[Service]
+Type=simple
+User=%I
+WorkingDirectory=/opt/cockpit
+ExecStart=/usr/bin/node /opt/cockpit/server.mjs --agent
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+StandardOutput=append:/var/log/cockpit/agent.log
+StandardError=append:/var/log/cockpit/agent.err
+
+[Install]
+WantedBy=multi-user.target

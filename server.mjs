@@ -14,6 +14,7 @@ import { AgentSessionManager } from './agent/sessions.mjs';
 import { IdeBridgeManager } from './agent/ide-bridge.mjs';
 import { VerificationRunner } from './agent/verification.mjs';
 import { getMeshNetworkStatus } from './agent/mesh.mjs';
+import { createBackup } from './agent/backup.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4317);
@@ -58,6 +59,17 @@ if (revIdx >= 0) {
   const res = revokeDevice({ deviceId: id, devicesFile: DEVICES });
   console.log(res.revoked ? `Device ${id} successfully revoked.` : `Failed to revoke ${id}: ${res.error}`);
   process.exit(res.revoked ? 0 : 1);
+}
+
+if (process.argv.includes('--backup')) {
+  const result = createBackup({
+    configPath: CONFIG,
+    dataDir: DATA
+  });
+  console.log(`\n✔ Backup created successfully: ${result.backupName}`);
+  console.log(`  Path:  ${result.backupFile}`);
+  console.log(`  Files: ${result.filesCount} archived, ${result.prunedCount} old backups pruned.\n`);
+  process.exit(0);
 }
 
 const isPairMode = process.argv.includes('--pair');

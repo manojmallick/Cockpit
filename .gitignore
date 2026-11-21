@@ -3,4 +3,5 @@ node_modules/
 .env
 data/*.json
 data/*.jsonl
+data/backups/
 !data/context/*.md
