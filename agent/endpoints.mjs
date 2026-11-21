@@ -128,10 +128,12 @@ export async function handleV1Route({
   }
 
   // 3. All other /api/v1 routes require valid HMAC authorization
+  const fullPath = req.url || (url.pathname + (url.search || ''));
   const auth = verifyRequest({
     headers: req.headers,
     method: req.method,
-    path: p,
+    path: fullPath,
+    pathname: p,
     body,
     devicesFile
   });
@@ -446,9 +448,9 @@ export async function handleV1Route({
   }
 
   // Verification History & Trends endpoint
-  const verifHistMatch = p.match(/^\/api\/v1\/verification\/history\/([\w.-]+)$/);
+  const verifHistMatch = p.match(/^\/api\/v1\/verification\/history\/(.+)$/);
   if (verifHistMatch && req.method === 'GET') {
-    const projId = verifHistMatch[1];
+    const projId = decodeURIComponent(verifHistMatch[1]);
     const history = verificationRunner.getHistory(projId);
     const trend = formatVerificationTrend(history);
     sendJson(res, 200, { projectId: projId, history, trend });

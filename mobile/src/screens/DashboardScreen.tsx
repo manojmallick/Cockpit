@@ -121,57 +121,63 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     <View style={styles.container}>
       {/* Fleet / Single Machine Switcher Card */}
       <View style={styles.machineCard}>
-        <View style={styles.machineInfoRow}>
-          <View style={{ flex: 1 }}>
+        {/* Machine Identity and Mode Controls */}
+        <View style={styles.machineTopRow}>
+          <View style={styles.machineIdentity}>
             <View style={styles.machineTitleRow}>
               <View style={[styles.statusDot, viewMode === 'fleet' && styles.statusDotFleet]} />
-              <Text style={styles.machineName}>
+              <Text style={styles.machineName} numberOfLines={1}>
                 {viewMode === 'fleet' ? `Fleet (${machines.length} Macs)` : activeMachine?.name || 'Local Machine'}
               </Text>
             </View>
-            <Text style={styles.machineDetails}>
+            <Text style={styles.machineDetails} numberOfLines={1}>
               {viewMode === 'fleet'
                 ? `${machines.map((m) => m.name).join(', ')}`
-                : `${activeMachine?.host}:${activeMachine?.port} · ${machineInfo ? `${machineInfo.platform}/${machineInfo.arch}` : 'Connected'}`}
+                : `${activeMachine?.host || '127.0.0.1'}:${activeMachine?.port || 4317}${machineInfo ? ` · ${machineInfo.platform}/${machineInfo.arch}` : ' · Connected'}`}
             </Text>
           </View>
-          <View style={styles.headerButtons}>
-            {onOpenScreen && activeMachine && (
-              <TouchableOpacity
-                style={styles.screenButton}
-                onPress={() => onOpenScreen(activeMachine)}
-              >
-                <Text style={styles.screenButtonText}>🖥 Screen</Text>
-              </TouchableOpacity>
-            )}
-            {onOpenAudit && (
-              <TouchableOpacity
-                style={styles.auditButton}
-                onPress={onOpenAudit}
-              >
-                <Text style={styles.auditButtonText}>📜 Audit</Text>
-              </TouchableOpacity>
-            )}
-            {onRescan && activeMachine && (
-              <TouchableOpacity
-                style={styles.rescanButton}
-                onPress={onRescan}
-              >
-                <Text style={styles.rescanButtonText}>⚡ Rescan</Text>
-              </TouchableOpacity>
-            )}
+
+          <View style={styles.topRightControls}>
             <TouchableOpacity
               style={[styles.modeToggle, viewMode === 'fleet' && styles.modeToggleActive]}
               onPress={() => onToggleViewMode(viewMode === 'fleet' ? 'machine' : 'fleet')}
             >
               <Text style={styles.modeToggleText}>
-                {viewMode === 'fleet' ? 'View Machine' : 'All Macs'}
+                {viewMode === 'fleet' ? 'Single Mac' : 'All Macs'}
               </Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.addMachineButton} onPress={onAddMachine}>
               <Text style={styles.addMachineButtonText}>+ Pair</Text>
             </TouchableOpacity>
           </View>
+        </View>
+
+        {/* Action Toolbar: Screen, Audit, Rescan */}
+        <View style={styles.actionToolbar}>
+          {onOpenScreen && (
+            <TouchableOpacity
+              style={styles.actionToolbarBtn}
+              onPress={() => onOpenScreen(activeMachine || undefined)}
+            >
+              <Text style={styles.screenBtnText}>🖥 Screen</Text>
+            </TouchableOpacity>
+          )}
+          {onOpenAudit && (
+            <TouchableOpacity
+              style={styles.actionToolbarBtn}
+              onPress={onOpenAudit}
+            >
+              <Text style={styles.auditBtnText}>📜 Audit</Text>
+            </TouchableOpacity>
+          )}
+          {onRescan && (
+            <TouchableOpacity
+              style={styles.actionToolbarBtn}
+              onPress={onRescan}
+            >
+              <Text style={styles.rescanBtnText}>⚡ Rescan</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* Machine selection pills if multiple machines exist */}
@@ -265,6 +271,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       {/* Projects List: Fleet View vs Single Machine View */}
       {viewMode === 'fleet' ? (
         <FlatList
+          style={styles.projectsList}
           data={filteredAggregated}
           keyExtractor={(item) => item.identityKey}
           refreshControl={
@@ -337,6 +344,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         />
       ) : (
         <FlatList
+          style={styles.projectsList}
           data={filteredProjects}
           keyExtractor={(item) => item.id}
           refreshControl={
@@ -417,53 +425,27 @@ const styles = StyleSheet.create({
     borderBottomColor: '#30363d',
     borderBottomWidth: 1,
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    paddingTop: Platform.OS === 'ios' ? 48 : 20
+    paddingVertical: 12,
+    paddingTop: Platform.OS === 'ios' ? 48 : (Platform.OS === 'android' ? 36 : 14)
   },
-  approvalsBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#37270b',
-    borderColor: '#d29922',
-    borderBottomWidth: 1,
-    borderTopWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 10
-  },
-  approvalsBannerIcon: {
-    fontSize: 20,
-    marginRight: 10
-  },
-  approvalsBannerTextContainer: {
-    flex: 1
-  },
-  approvalsBannerTitle: {
-    color: '#e3b341',
-    fontWeight: '700',
-    fontSize: 13
-  },
-  approvalsBannerSubtext: {
-    color: '#8b949e',
-    fontSize: 11
-  },
-  approvalsBannerArrow: {
-    color: '#58a6ff',
-    fontWeight: '700',
-    fontSize: 12
-  },
-  machineInfoRow: {
+  machineTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center'
+    alignItems: 'center',
+    marginBottom: 10
+  },
+  machineIdentity: {
+    flex: 1,
+    marginRight: 10
   },
   machineTitleRow: {
     flexDirection: 'row',
     alignItems: 'center'
   },
   statusDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
     backgroundColor: '#3fb950',
     marginRight: 8
   },
@@ -471,7 +453,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#58a6ff'
   },
   machineName: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
     color: '#f0f6fc'
   },
@@ -480,45 +462,37 @@ const styles = StyleSheet.create({
     color: '#8b949e',
     marginTop: 2
   },
-  headerButtons: {
+  topRightControls: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8
   },
-  screenButton: {
+  actionToolbar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  actionToolbarBtn: {
+    flex: 1,
     backgroundColor: '#21262d',
-    borderColor: '#8957e5',
+    borderColor: '#30363d',
     borderWidth: 1,
     borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6
+    paddingVertical: 7,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
-  screenButtonText: {
+  screenBtnText: {
     color: '#d2a8ff',
     fontSize: 12,
     fontWeight: '600'
   },
-  auditButton: {
-    backgroundColor: '#21262d',
-    borderColor: '#79c0ff',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6
-  },
-  auditButtonText: {
+  auditBtnText: {
     color: '#79c0ff',
     fontSize: 12,
     fontWeight: '600'
   },
-  rescanButton: {
-    backgroundColor: '#21262d',
-    borderColor: '#d29922',
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6
-  },
-  rescanButtonText: {
+  rescanBtnText: {
     color: '#e3b341',
     fontSize: 12,
     fontWeight: '600'
@@ -552,6 +526,40 @@ const styles = StyleSheet.create({
     color: '#58a6ff',
     fontSize: 12,
     fontWeight: '600'
+  },
+  projectsList: {
+    flex: 1
+  },
+  approvalsBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#37270b',
+    borderColor: '#d29922',
+    borderBottomWidth: 1,
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10
+  },
+  approvalsBannerIcon: {
+    fontSize: 20,
+    marginRight: 10
+  },
+  approvalsBannerTextContainer: {
+    flex: 1
+  },
+  approvalsBannerTitle: {
+    color: '#e3b341',
+    fontWeight: '700',
+    fontSize: 13
+  },
+  approvalsBannerSubtext: {
+    color: '#8b949e',
+    fontSize: 11
+  },
+  approvalsBannerArrow: {
+    color: '#58a6ff',
+    fontWeight: '700',
+    fontSize: 12
   },
   machinePillsRow: {
     flexDirection: 'row',

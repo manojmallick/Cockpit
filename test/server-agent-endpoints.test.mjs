@@ -225,6 +225,19 @@ test('API v1 phone endpoints lifecycle', async () => {
     assert.equal(auditRes.status, 200);
     assert.ok(Array.isArray(auditRes.body.audit));
 
+    // 9b. Audit log endpoint with query params signed by client
+    const auditQueryHeaders = signRequest({
+      deviceId: 'phone-test-1',
+      deviceSecret,
+      method: 'GET',
+      path: '/api/v1/audit?limit=25',
+      body: '',
+      timestamp: Date.now()
+    });
+    const auditQueryRes = await request(server, { path: '/api/v1/audit?limit=25', headers: auditQueryHeaders });
+    assert.equal(auditQueryRes.status, 200);
+    assert.ok(Array.isArray(auditQueryRes.body.audit));
+
     // 10. IDE extension loopback registration
     const ideRegRes = await request(server, {
       method: 'POST',

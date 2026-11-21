@@ -702,7 +702,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    paddingTop: Platform.OS === 'ios' ? 48 : 20
+    paddingTop: Platform.OS === 'ios' ? 48 : (Platform.OS === 'android' ? 36 : 14)
   },
   backButton: {
     paddingRight: 12

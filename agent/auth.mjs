@@ -45,6 +45,7 @@ export function verifyRequest({
   headers = {},
   method = 'GET',
   path: reqPath = '/',
+  pathname = null,
   body = '',
   devicesFile,
   windowMs = 60000
@@ -141,13 +142,28 @@ export function verifyRequest({
 
   // 2. Verify HMAC signature against canonical request
   const bodyHash = crypto.createHash('sha256').update(body || '').digest('hex');
-  const canonical = `${String(method || 'GET').toUpperCase()}\n${reqPath}\n${timestamp}\n${bodyHash}`;
-  const expectedSig = crypto.createHmac('sha256', token).update(canonical).digest('hex');
-
   const sigBuf = Buffer.from(signature);
-  const expBuf = Buffer.from(expectedSig);
 
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+  // Accept signatures calculated against the full path (including query) or the pathname alone
+  const candidatePaths = new Set();
+  if (reqPath) candidatePaths.add(reqPath);
+  if (pathname) candidatePaths.add(pathname);
+  if (typeof reqPath === 'string' && reqPath.includes('?')) {
+    candidatePaths.add(reqPath.split('?')[0]);
+  }
+
+  let isMatch = false;
+  for (const candidate of candidatePaths) {
+    const canonical = `${String(method || 'GET').toUpperCase()}\n${candidate}\n${timestamp}\n${bodyHash}`;
+    const expectedSig = crypto.createHmac('sha256', token).update(canonical).digest('hex');
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length === expBuf.length && crypto.timingSafeEqual(sigBuf, expBuf)) {
+      isMatch = true;
+      break;
+    }
+  }
+
+  if (!isMatch) {
     return {
       authenticated: false,
       code: 'INVALID_SIGNATURE',
