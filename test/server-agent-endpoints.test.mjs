@@ -134,6 +134,7 @@ test('API v1 phone endpoints lifecycle', async () => {
     assert.equal(projectsRes.status, 200);
     assert.equal(projectsRes.body.projects.length, 2);
     assert.equal(projectsRes.body.projects[0].id, 'sigmap');
+    assert.ok(projectsRes.body.projects[0].identityKey, 'Project summary must include identityKey');
 
     // 5. Authenticated request to /api/v1/projects/sigmap
     const sigmapHeaders = signRequest({

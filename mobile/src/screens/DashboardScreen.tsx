@@ -1,4 +1,4 @@
-// mobile/src/screens/DashboardScreen.tsx: Multi-project dashboard with health indicators and agent stats.
+// mobile/src/screens/DashboardScreen.tsx: Multi-project dashboard with health indicators, agent stats, and fleet aggregation.
 
 import React, { useState } from 'react';
 import {
@@ -11,33 +11,54 @@ import {
   TextInput,
   Platform
 } from 'react-native';
-import type { PairedMachine, ProjectSummary, MachineInfo, HealthStatus } from '../types';
+import type {
+  PairedMachine,
+  ProjectSummary,
+  MachineInfo,
+  HealthStatus,
+  AggregatedProject
+} from '../types';
 
 interface DashboardScreenProps {
-  machine: PairedMachine;
+  machines: PairedMachine[];
+  activeMachine: PairedMachine | null;
   machineInfo: MachineInfo | null;
   projects: ProjectSummary[];
+  aggregatedProjects: AggregatedProject[];
+  viewMode: 'machine' | 'fleet';
+  onToggleViewMode: (mode: 'machine' | 'fleet') => void;
+  onSelectMachine: (machineId: string) => void;
   loading: boolean;
   onRefresh: () => void;
   onSelectProject: (projectId: string) => void;
+  onSelectAggregatedProject?: (project: AggregatedProject) => void;
   onAddMachine: () => void;
 }
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
-  machine,
+  machines,
+  activeMachine,
   machineInfo,
   projects,
+  aggregatedProjects,
+  viewMode,
+  onToggleViewMode,
+  onSelectMachine,
   loading,
   onRefresh,
   onSelectProject,
+  onSelectAggregatedProject,
   onAddMachine
 }) => {
   const [filterHealth, setFilterHealth] = useState<HealthStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const countAttention = projects.filter((p) => p.health === 'attention').length;
-  const countWatch = projects.filter((p) => p.health === 'watch').length;
-  const countOk = projects.filter((p) => p.health === 'ok').length;
+  const countAttention = (viewMode === 'fleet' ? aggregatedProjects : projects)
+    .filter((p) => p.health === 'attention').length;
+  const countWatch = (viewMode === 'fleet' ? aggregatedProjects : projects)
+    .filter((p) => p.health === 'watch').length;
+  const countOk = (viewMode === 'fleet' ? aggregatedProjects : projects)
+    .filter((p) => p.health === 'ok').length;
 
   const filteredProjects = projects.filter((p) => {
     if (filterHealth !== 'all' && p.health !== filterHealth) return false;
@@ -47,6 +68,17 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       const matchPath = p.path.toLowerCase().includes(q);
       const matchBranch = p.branch ? p.branch.toLowerCase().includes(q) : false;
       return matchName || matchPath || matchBranch;
+    }
+    return true;
+  });
+
+  const filteredAggregated = aggregatedProjects.filter((p) => {
+    if (filterHealth !== 'all' && p.health !== filterHealth) return false;
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase();
+      const matchName = p.name.toLowerCase().includes(q);
+      const matchRemote = p.remote ? p.remote.toLowerCase().includes(q) : false;
+      return matchName || matchRemote;
     }
     return true;
   });
@@ -77,22 +109,53 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Machine Status Card */}
+      {/* Fleet / Single Machine Switcher Card */}
       <View style={styles.machineCard}>
         <View style={styles.machineInfoRow}>
-          <View>
+          <View style={{ flex: 1 }}>
             <View style={styles.machineTitleRow}>
-              <View style={styles.statusDot} />
-              <Text style={styles.machineName}>{machine.name}</Text>
+              <View style={[styles.statusDot, viewMode === 'fleet' && styles.statusDotFleet]} />
+              <Text style={styles.machineName}>
+                {viewMode === 'fleet' ? `Fleet (${machines.length} Macs)` : activeMachine?.name || 'Local Machine'}
+              </Text>
             </View>
             <Text style={styles.machineDetails}>
-              {machine.host}:{machine.port} · {machineInfo ? `${machineInfo.platform}/${machineInfo.arch}` : 'Connected'}
+              {viewMode === 'fleet'
+                ? `${machines.map((m) => m.name).join(', ')}`
+                : `${activeMachine?.host}:${activeMachine?.port} · ${machineInfo ? `${machineInfo.platform}/${machineInfo.arch}` : 'Connected'}`}
             </Text>
           </View>
-          <TouchableOpacity style={styles.addMachineButton} onPress={onAddMachine}>
-            <Text style={styles.addMachineButtonText}>+ Pair</Text>
-          </TouchableOpacity>
+          <View style={styles.headerButtons}>
+            <TouchableOpacity
+              style={[styles.modeToggle, viewMode === 'fleet' && styles.modeToggleActive]}
+              onPress={() => onToggleViewMode(viewMode === 'fleet' ? 'machine' : 'fleet')}
+            >
+              <Text style={styles.modeToggleText}>
+                {viewMode === 'fleet' ? 'View Machine' : 'All Macs'}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.addMachineButton} onPress={onAddMachine}>
+              <Text style={styles.addMachineButtonText}>+ Pair</Text>
+            </TouchableOpacity>
+          </View>
         </View>
+
+        {/* Machine selection pills if multiple machines exist */}
+        {viewMode === 'machine' && machines.length > 1 && (
+          <View style={styles.machinePillsRow}>
+            {machines.map((m) => (
+              <TouchableOpacity
+                key={m.id}
+                style={[styles.machinePill, activeMachine?.id === m.id && styles.machinePillActive]}
+                onPress={() => onSelectMachine(m.id)}
+              >
+                <Text style={[styles.machinePillText, activeMachine?.id === m.id && styles.machinePillTextActive]}>
+                  {m.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        )}
       </View>
 
       {/* Health Stats Filter Row */}
@@ -102,7 +165,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           onPress={() => setFilterHealth('all')}
         >
           <Text style={[styles.filterChipText, filterHealth === 'all' && styles.filterChipTextActive]}>
-            All ({projects.length})
+            All ({viewMode === 'fleet' ? aggregatedProjects.length : projects.length})
           </Text>
         </TouchableOpacity>
 
@@ -145,73 +208,147 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         />
       </View>
 
-      {/* Projects List */}
-      <FlatList
-        data={filteredProjects}
-        keyExtractor={(item) => item.id}
-        refreshControl={
-          <RefreshControl
-            refreshing={loading}
-            onRefresh={onRefresh}
-            tintColor="#58a6ff"
-            colors={['#58a6ff']}
-          />
-        }
-        contentContainerStyle={styles.listContent}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.projectCard}
-            onPress={() => onSelectProject(item.id)}
-            activeOpacity={0.7}
-          >
-            <View style={styles.projectHeader}>
-              <Text style={styles.projectName}>{item.name}</Text>
-              <View style={[styles.healthBadge, getHealthBadgeStyle(item.health)]}>
-                <Text style={[styles.healthBadgeText, getHealthTextStyle(item.health)]}>
-                  {item.health.toUpperCase()}
-                </Text>
+      {/* Projects List: Fleet View vs Single Machine View */}
+      {viewMode === 'fleet' ? (
+        <FlatList
+          data={filteredAggregated}
+          keyExtractor={(item) => item.identityKey}
+          refreshControl={
+            <RefreshControl
+              refreshing={loading}
+              onRefresh={onRefresh}
+              tintColor="#58a6ff"
+              colors={['#58a6ff']}
+            />
+          }
+          contentContainerStyle={styles.listContent}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.projectCard}
+              onPress={() => onSelectAggregatedProject && onSelectAggregatedProject(item)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.projectHeader}>
+                <Text style={styles.projectName}>{item.name}</Text>
+                <View style={[styles.healthBadge, getHealthBadgeStyle(item.health)]}>
+                  <Text style={[styles.healthBadgeText, getHealthTextStyle(item.health)]}>
+                    {item.health.toUpperCase()}
+                  </Text>
+                </View>
               </View>
+
+              {/* Latest Work Indicator */}
+              {item.latestMachine && (
+                <View style={styles.latestWorkBanner}>
+                  <Text style={styles.latestWorkText}>
+                    ★ Latest work on <Text style={styles.boldText}>{item.latestMachine.name}</Text>
+                    {item.latestCommit?.date ? ` (${item.latestCommit.date.substring(11, 16)})` : ''}
+                  </Text>
+                </View>
+              )}
+
+              {/* Divergence Alerts */}
+              {item.divergenceFlags && item.divergenceFlags.length > 0 && (
+                <View style={styles.divergenceAlert}>
+                  {item.divergenceFlags.map((df, idx) => (
+                    <Text key={idx} style={styles.divergenceText}>
+                      ⚠️ {df.label}: {df.evidence}
+                    </Text>
+                  ))}
+                </View>
+              )}
+
+              {/* Copies breakdown across Macs */}
+              <View style={styles.copiesRow}>
+                <Text style={styles.copiesLabel}>Cloned on {item.copies.length} Mac{item.copies.length > 1 ? 's' : ''}:</Text>
+                {item.copies.map((copy, cIdx) => (
+                  <View key={cIdx} style={styles.copyChip}>
+                    <Text style={styles.copyChipText}>
+                      {copy.machineName}: {copy.branch || 'HEAD'}
+                      {copy.dirtyCount > 0 ? ` (${copy.dirtyCount} dirty)` : ' (clean)'}
+                      {copy.behind > 0 ? ` [${copy.behind} behind]` : ''}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </TouchableOpacity>
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyText}>
+                {loading ? 'Scanning fleet projects...' : 'No fleet projects match current filter'}
+              </Text>
             </View>
-
-            <Text style={styles.projectSubtext} numberOfLines={1}>
-              {item.branch ? `⎇ ${item.branch}` : 'no branch'} · {item.path}
-            </Text>
-
-            <View style={styles.badgesRow}>
-              {item.uncommittedCount > 0 && (
-                <View style={styles.uncommittedBadge}>
-                  <Text style={styles.uncommittedBadgeText}>
-                    ✎ {item.uncommittedCount} uncommitted
+          }
+        />
+      ) : (
+        <FlatList
+          data={filteredProjects}
+          keyExtractor={(item) => item.id}
+          refreshControl={
+            <RefreshControl
+              refreshing={loading}
+              onRefresh={onRefresh}
+              tintColor="#58a6ff"
+              colors={['#58a6ff']}
+            />
+          }
+          contentContainerStyle={styles.listContent}
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={styles.projectCard}
+              onPress={() => onSelectProject(item.id)}
+              activeOpacity={0.7}
+            >
+              <View style={styles.projectHeader}>
+                <Text style={styles.projectName}>{item.name}</Text>
+                <View style={[styles.healthBadge, getHealthBadgeStyle(item.health)]}>
+                  <Text style={[styles.healthBadgeText, getHealthTextStyle(item.health)]}>
+                    {item.health.toUpperCase()}
                   </Text>
                 </View>
-              )}
+              </View>
 
-              {item.flagsCount > 0 && (
-                <View style={styles.flagsBadge}>
-                  <Text style={styles.flagsBadgeText}>
-                    ⚑ {item.flagsCount} flag{item.flagsCount > 1 ? 's' : ''}
-                  </Text>
-                </View>
-              )}
+              <Text style={styles.projectSubtext} numberOfLines={1}>
+                {item.branch ? `⎇ ${item.branch}` : 'no branch'} · {item.path}
+              </Text>
 
-              {item.sessionsCount > 0 && (
-                <View style={styles.sessionBadge}>
-                  <Text style={styles.sessionBadgeText}>
-                    🤖 {item.sessionsCount} agent session{item.sessionsCount > 1 ? 's' : ''}
-                  </Text>
-                </View>
-              )}
+              <View style={styles.badgesRow}>
+                {item.uncommittedCount > 0 && (
+                  <View style={styles.uncommittedBadge}>
+                    <Text style={styles.uncommittedBadgeText}>
+                      ✎ {item.uncommittedCount} uncommitted
+                    </Text>
+                  </View>
+                )}
+
+                {item.flagsCount > 0 && (
+                  <View style={styles.flagsBadge}>
+                    <Text style={styles.flagsBadgeText}>
+                      ⚑ {item.flagsCount} flag{item.flagsCount > 1 ? 's' : ''}
+                    </Text>
+                  </View>
+                )}
+
+                {item.sessionsCount > 0 && (
+                  <View style={styles.sessionBadge}>
+                    <Text style={styles.sessionBadgeText}>
+                      🤖 {item.sessionsCount} agent session{item.sessionsCount > 1 ? 's' : ''}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </TouchableOpacity>
+          )}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Text style={styles.emptyText}>
+                {loading ? 'Scanning projects...' : 'No projects match current filter'}
+              </Text>
             </View>
-          </TouchableOpacity>
-        )}
-        ListEmptyComponent={
-          <View style={styles.emptyContainer}>
-            <Text style={styles.emptyText}>
-              {loading ? 'Scanning projects...' : 'No projects match current filter'}
-            </Text>
-          </View>
-        }
-      />
+          }
+        />
+      )}
     </View>
   );
 };
@@ -245,6 +382,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#3fb950',
     marginRight: 8
   },
+  statusDotFleet: {
+    backgroundColor: '#58a6ff'
+  },
   machineName: {
     fontSize: 18,
     fontWeight: '700',
@@ -255,18 +395,62 @@ const styles = StyleSheet.create({
     color: '#8b949e',
     marginTop: 2
   },
+  headerButtons: {
+    flexDirection: 'row',
+    gap: 8
+  },
+  modeToggle: {
+    backgroundColor: '#21262d',
+    borderColor: '#388bfd',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6
+  },
+  modeToggleActive: {
+    backgroundColor: '#1f6feb',
+    borderColor: '#58a6ff'
+  },
+  modeToggleText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '600'
+  },
   addMachineButton: {
     backgroundColor: '#21262d',
     borderColor: '#30363d',
     borderWidth: 1,
     borderRadius: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6
   },
   addMachineButtonText: {
     color: '#58a6ff',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600'
+  },
+  machinePillsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10
+  },
+  machinePill: {
+    backgroundColor: '#21262d',
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4
+  },
+  machinePillActive: {
+    backgroundColor: '#388bfd'
+  },
+  machinePillText: {
+    color: '#8b949e',
+    fontSize: 11,
+    fontWeight: '600'
+  },
+  machinePillTextActive: {
+    color: '#ffffff'
   },
   filterRow: {
     flexDirection: 'row',
@@ -356,6 +540,59 @@ const styles = StyleSheet.create({
     color: '#f0f6fc',
     flex: 1,
     marginRight: 8
+  },
+  latestWorkBanner: {
+    backgroundColor: '#102a1b',
+    borderColor: '#3fb950',
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginTop: 4,
+    marginBottom: 6
+  },
+  latestWorkText: {
+    color: '#56d364',
+    fontSize: 12,
+    fontWeight: '500'
+  },
+  boldText: {
+    fontWeight: '700'
+  },
+  divergenceAlert: {
+    backgroundColor: '#3d1214',
+    borderColor: '#f85149',
+    borderWidth: 1,
+    borderRadius: 4,
+    padding: 8,
+    marginTop: 4,
+    marginBottom: 6
+  },
+  divergenceText: {
+    color: '#ff7b72',
+    fontSize: 12
+  },
+  copiesRow: {
+    marginTop: 6
+  },
+  copiesLabel: {
+    fontSize: 11,
+    color: '#8b949e',
+    marginBottom: 4
+  },
+  copyChip: {
+    backgroundColor: '#0d1117',
+    borderColor: '#30363d',
+    borderWidth: 1,
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginBottom: 4
+  },
+  copyChipText: {
+    fontSize: 11,
+    color: '#c9d1d9',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
   },
   healthBadge: {
     paddingHorizontal: 8,

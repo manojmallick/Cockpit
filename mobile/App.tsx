@@ -11,15 +11,25 @@ import {
   setActiveMachineId
 } from './src/services/storage';
 import { fetchMachineInfo, fetchProjects, fetchProjectDetail } from './src/services/api';
-import type { PairedMachine, MachineInfo, ProjectSummary, ProjectDetail } from './src/types';
+import { aggregateFleetProjects } from './src/services/aggregator';
+import type {
+  PairedMachine,
+  MachineInfo,
+  ProjectSummary,
+  ProjectDetail,
+  AggregatedProject
+} from './src/types';
 
 export default function App() {
   const [machines, setMachines] = useState<PairedMachine[]>([]);
   const [activeMachine, setActiveMachine] = useState<PairedMachine | null>(null);
+  const [viewMode, setViewMode] = useState<'machine' | 'fleet'>('machine');
   const [currentScreen, setCurrentScreen] = useState<'pairing' | 'dashboard' | 'detail'>('pairing');
   const [machineInfo, setMachineInfo] = useState<MachineInfo | null>(null);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
+  const [aggregatedProjects, setAggregatedProjects] = useState<AggregatedProject[]>([]);
   const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
+  const [selectedAggregated, setSelectedAggregated] = useState<AggregatedProject | null>(null);
   const [loading, setLoading] = useState(false);
 
   // Initialize and load saved machines
@@ -31,6 +41,8 @@ export default function App() {
         const activeId = getActiveMachineId() || saved[0].id;
         const current = saved.find((m) => m.id === activeId) || saved[0];
         setActiveMachine(current);
+        // Default to fleet view if multiple machines, otherwise single machine
+        setViewMode(saved.length > 1 ? 'fleet' : 'machine');
         setCurrentScreen('dashboard');
       } else {
         setCurrentScreen('pairing');
@@ -38,47 +50,77 @@ export default function App() {
     })();
   }, []);
 
-  // Fetch machine status and projects whenever active machine changes
+  // Fetch machine status and projects for active machine and fleet
   const refreshMachineData = useCallback(async () => {
-    if (!activeMachine) return;
+    if (machines.length === 0) return;
     setLoading(true);
     try {
-      const [info, projList] = await Promise.all([
-        fetchMachineInfo(activeMachine).catch(() => null),
-        fetchProjects(activeMachine).catch(() => [])
-      ]);
-      if (info) setMachineInfo(info);
-      if (projList) setProjects(projList);
+      // 1. Fetch active machine data if selected
+      if (activeMachine) {
+        const [info, projList] = await Promise.all([
+          fetchMachineInfo(activeMachine).catch(() => null),
+          fetchProjects(activeMachine).catch(() => [])
+        ]);
+        if (info) setMachineInfo(info);
+        if (projList) setProjects(projList);
+      }
+
+      // 2. Fetch fleet data across all paired machines
+      const fleetPromises = machines.map(async (m) => {
+        try {
+          const projs = await fetchProjects(m);
+          return { machine: m, projects: projs };
+        } catch {
+          return { machine: m, projects: [] };
+        }
+      });
+      const fleetResults = await Promise.all(fleetPromises);
+      const agg = aggregateFleetProjects(fleetResults);
+      setAggregatedProjects(agg);
     } catch {
       // network/auth error handled gracefully
     } finally {
       setLoading(false);
     }
-  }, [activeMachine]);
+  }, [activeMachine, machines]);
 
   useEffect(() => {
-    if (activeMachine) {
+    if (machines.length > 0) {
       refreshMachineData();
     }
-  }, [activeMachine, refreshMachineData]);
+  }, [activeMachine, machines.length, refreshMachineData]);
 
   // Handle successful machine pairing
   const handleMachinePaired = (machine: PairedMachine) => {
-    setMachines((prev) => [...prev.filter((m) => m.id !== machine.id), machine]);
+    setMachines((prev) => {
+      const updated = [...prev.filter((m) => m.id !== machine.id), machine];
+      return updated;
+    });
     setActiveMachine(machine);
     setActiveMachineId(machine.id);
     setCurrentScreen('dashboard');
   };
 
-  // Open project detail
+  const handleSelectMachine = (machineId: string) => {
+    const found = machines.find((m) => m.id === machineId);
+    if (found) {
+      setActiveMachine(found);
+      setActiveMachineId(found.id);
+      setViewMode('machine');
+    }
+  };
+
+  // Open single-machine project detail
   const handleSelectProject = async (projectId: string) => {
     if (!activeMachine) return;
     try {
       const detail = await fetchProjectDetail(activeMachine, projectId);
       setSelectedProject(detail);
+      // Check if this project is also in aggregated projects to attach fleet copies
+      const agg = aggregatedProjects.find((a) => a.copies.some((c) => c.projectId === projectId));
+      setSelectedAggregated(agg || null);
       setCurrentScreen('detail');
     } catch {
-      // fallback to summary if detail fetch fails
       const summary = projects.find((p) => p.id === projectId);
       if (summary) {
         setSelectedProject({
@@ -88,6 +130,38 @@ export default function App() {
         setCurrentScreen('detail');
       }
     }
+  };
+
+  // Open aggregated fleet project detail
+  const handleSelectAggregatedProject = async (aggProject: AggregatedProject) => {
+    setSelectedAggregated(aggProject);
+    const primaryCopy = aggProject.copies[0];
+    if (primaryCopy) {
+      const targetMachine = machines.find((m) => m.id === primaryCopy.machineId) || activeMachine;
+      if (targetMachine) {
+        try {
+          const detail = await fetchProjectDetail(targetMachine, primaryCopy.projectId);
+          setSelectedProject(detail);
+          setCurrentScreen('detail');
+          return;
+        } catch {}
+      }
+    }
+
+    // Fallback stub project detail
+    setSelectedProject({
+      id: aggProject.identityKey,
+      name: aggProject.name,
+      path: aggProject.copies[0]?.path || '',
+      remoteUrl: aggProject.remote || undefined,
+      health: aggProject.health,
+      branch: aggProject.copies[0]?.branch || undefined,
+      uncommittedCount: aggProject.copies.reduce((sum, c) => sum + c.dirtyCount, 0),
+      flagsCount: aggProject.divergenceFlags.length,
+      sessionsCount: 0,
+      sessions: []
+    });
+    setCurrentScreen('detail');
   };
 
   return (
@@ -102,14 +176,20 @@ export default function App() {
         />
       )}
 
-      {currentScreen === 'dashboard' && activeMachine && (
+      {currentScreen === 'dashboard' && (
         <DashboardScreen
-          machine={activeMachine}
+          machines={machines}
+          activeMachine={activeMachine}
           machineInfo={machineInfo}
           projects={projects}
+          aggregatedProjects={aggregatedProjects}
+          viewMode={viewMode}
+          onToggleViewMode={setViewMode}
+          onSelectMachine={handleSelectMachine}
           loading={loading}
           onRefresh={refreshMachineData}
           onSelectProject={handleSelectProject}
+          onSelectAggregatedProject={handleSelectAggregatedProject}
           onAddMachine={() => setCurrentScreen('pairing')}
         />
       )}
@@ -117,6 +197,9 @@ export default function App() {
       {currentScreen === 'detail' && selectedProject && (
         <ProjectDetailScreen
           project={selectedProject}
+          copies={selectedAggregated?.copies}
+          divergenceFlags={selectedAggregated?.divergenceFlags}
+          latestMachine={selectedAggregated?.latestMachine}
           onBack={() => setCurrentScreen('dashboard')}
         />
       )}

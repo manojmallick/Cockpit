@@ -4,6 +4,7 @@
 import os from 'node:os';
 import { completePairing } from './pairing.mjs';
 import { verifyRequest } from './auth.mjs';
+import { computeProjectIdentity } from './identity.mjs';
 
 function sendJson(res, statusCode, body) {
   const payload = JSON.stringify(body);
@@ -89,6 +90,8 @@ export async function handleV1Route({
   // Machine info endpoint
   if (p === '/api/v1/machine' && req.method === 'GET') {
     sendJson(res, 200, {
+      machineId: os.hostname(),
+      machineName: os.hostname(),
       hostname: os.hostname(),
       platform: os.platform(),
       arch: os.arch(),
@@ -104,21 +107,32 @@ export async function handleV1Route({
 
   // Projects list endpoint
   if (p === '/api/v1/projects' && req.method === 'GET') {
-    const list = (snap.projects || []).map((x) => ({
-      id: x.id,
-      name: x.name,
-      group: x.group,
-      client: x.client || null,
-      health: x.health || 'ok',
-      flags: (x.flags || []).map((f) => ({ level: f.level, code: f.code })),
-      branch: x.git?.branch || null,
-      dirtyCount: x.git?.dirty?.total || 0,
-      ahead: x.git?.ahead || 0,
-      behind: x.git?.behind || 0,
-      lastCommit: x.git?.lastCommit || null,
-      agents: x.agents || [],
-      sessionsCount: x.agentSessions?.length || 0
-    }));
+    const list = (snap.projects || []).map((x) => {
+      const remote = x.remote || x.git?.remote || null;
+      const identityKey = x.identityKey || computeProjectIdentity({
+        remote,
+        path: x.path,
+        machineId: os.hostname()
+      });
+      return {
+        id: x.id,
+        identityKey,
+        name: x.name,
+        path: x.path,
+        remote,
+        group: x.group,
+        client: x.client || null,
+        health: x.health || 'ok',
+        flags: (x.flags || []).map((f) => ({ level: f.level, code: f.code })),
+        branch: x.git?.branch || null,
+        dirtyCount: x.git?.dirty?.total || 0,
+        ahead: x.git?.ahead || 0,
+        behind: x.git?.behind || 0,
+        lastCommit: x.git?.lastCommit || null,
+        agents: x.agents || [],
+        sessionsCount: x.agentSessions?.length || 0
+      };
+    });
 
     sendJson(res, 200, {
       scannedAt: snap.scannedAt || null,
@@ -136,7 +150,13 @@ export async function handleV1Route({
       sendJson(res, 404, { error: 'project not found', id: projectId });
       return true;
     }
-    sendJson(res, 200, { project });
+    const remote = project.remote || project.git?.remote || null;
+    const identityKey = project.identityKey || computeProjectIdentity({
+      remote,
+      path: project.path,
+      machineId: os.hostname()
+    });
+    sendJson(res, 200, { project: { ...project, identityKey } });
     return true;
   }
 

@@ -35,8 +35,10 @@ export interface AgentSession {
 
 export interface ProjectSummary {
   id: string;
+  identityKey?: string;
   name: string;
   path: string;
+  remote?: string | null;
   owner?: string;
   health: HealthStatus;
   branch?: string;
@@ -46,6 +48,49 @@ export interface ProjectSummary {
   flags?: Flag[];
   sessionsCount: number;
   lastActive?: string;
+}
+
+export interface MachineCopy {
+  machineId: string;
+  machineName: string;
+  projectId: string;
+  path: string;
+  branch: string | null;
+  ahead: number;
+  behind: number;
+  dirtyCount: number;
+  lastCommit?: {
+    hash?: string;
+    message?: string;
+    author?: string;
+    date?: string;
+  } | null;
+  health: HealthStatus;
+  flags?: Flag[];
+}
+
+export interface DivergenceFlag {
+  level: 'high' | 'warn' | 'info';
+  code: string;
+  label: string;
+  evidence?: string;
+}
+
+export interface AggregatedProject {
+  identityKey: string;
+  name: string;
+  remote?: string | null;
+  copiesCount: number;
+  latestMachine: { id: string; name: string } | null;
+  latestCommit?: {
+    hash?: string;
+    message?: string;
+    author?: string;
+    date?: string;
+  } | null;
+  health: HealthStatus;
+  divergenceFlags: DivergenceFlag[];
+  copies: MachineCopy[];
 }
 
 export interface ProjectDetail extends ProjectSummary {

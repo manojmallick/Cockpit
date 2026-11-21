@@ -1,4 +1,4 @@
-// mobile/src/screens/ProjectDetailScreen.tsx: Detailed project inspection with Git status, flags, safe commands, and agent logs.
+// mobile/src/screens/ProjectDetailScreen.tsx: Detailed project inspection with Git status, cross-machine copies, divergence flags, and agent logs.
 
 import React from 'react';
 import {
@@ -9,15 +9,21 @@ import {
   TouchableOpacity,
   Platform
 } from 'react-native';
-import type { ProjectDetail } from '../types';
+import type { ProjectDetail, MachineCopy, DivergenceFlag } from '../types';
 
 interface ProjectDetailScreenProps {
   project: ProjectDetail;
+  copies?: MachineCopy[];
+  divergenceFlags?: DivergenceFlag[];
+  latestMachine?: { id: string; name: string } | null;
   onBack: () => void;
 }
 
 export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
   project,
+  copies,
+  divergenceFlags,
+  latestMachine,
   onBack
 }) => {
   return (
@@ -38,6 +44,50 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Fleet Cross-Machine Status (Phase 2) */}
+        {copies && copies.length > 1 && (
+          <View style={[styles.card, styles.fleetCard]}>
+            <Text style={styles.cardTitle}>Fleet Clones ({copies.length} Macs)</Text>
+
+            {latestMachine && (
+              <View style={styles.latestBanner}>
+                <Text style={styles.latestText}>
+                  ★ Latest work is on <Text style={styles.boldText}>{latestMachine.name}</Text>
+                </Text>
+              </View>
+            )}
+
+            {divergenceFlags && divergenceFlags.length > 0 && (
+              <View style={styles.divergenceBox}>
+                {divergenceFlags.map((df, idx) => (
+                  <View key={idx} style={styles.divergenceItem}>
+                    <Text style={styles.divergenceLabel}>⚠️ {df.label}</Text>
+                    {df.evidence && <Text style={styles.divergenceEvidence}>{df.evidence}</Text>}
+                  </View>
+                ))}
+              </View>
+            )}
+
+            <View style={styles.copiesList}>
+              {copies.map((c, idx) => (
+                <View key={idx} style={styles.copyCard}>
+                  <View style={styles.copyHeader}>
+                    <Text style={styles.copyMachineName}>{c.machineName}</Text>
+                    <Text style={styles.copyBranch}>⎇ {c.branch || 'HEAD'}</Text>
+                  </View>
+                  <Text style={styles.copyDetails}>
+                    Path: {c.path}
+                  </Text>
+                  <Text style={styles.copyStatus}>
+                    Status: {c.dirtyCount > 0 ? `${c.dirtyCount} dirty files` : 'clean'} · {c.behind > 0 ? `${c.behind} behind` : 'up to date'}
+                    {c.lastCommit ? ` · ${(c.lastCommit.hash || '').slice(0, 7)}` : ''}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </View>
+        )}
+
         {/* Repository Meta Card */}
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Repository</Text>
@@ -228,11 +278,85 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 14
   },
+  fleetCard: {
+    borderColor: '#388bfd'
+  },
   cardTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: '#c9d1d9',
     marginBottom: 10
+  },
+  latestBanner: {
+    backgroundColor: '#102a1b',
+    borderColor: '#3fb950',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 8,
+    marginBottom: 10
+  },
+  latestText: {
+    color: '#56d364',
+    fontSize: 12
+  },
+  boldText: {
+    fontWeight: '700'
+  },
+  divergenceBox: {
+    backgroundColor: '#3d1214',
+    borderColor: '#f85149',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 10,
+    marginBottom: 10
+  },
+  divergenceItem: {
+    marginBottom: 4
+  },
+  divergenceLabel: {
+    color: '#ff7b72',
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  divergenceEvidence: {
+    color: '#8b949e',
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    marginTop: 2
+  },
+  copiesList: {
+    gap: 8
+  },
+  copyCard: {
+    backgroundColor: '#0d1117',
+    borderColor: '#21262d',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 10
+  },
+  copyHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4
+  },
+  copyMachineName: {
+    color: '#58a6ff',
+    fontWeight: '700',
+    fontSize: 13
+  },
+  copyBranch: {
+    color: '#8b949e',
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    fontSize: 12
+  },
+  copyDetails: {
+    color: '#8b949e',
+    fontSize: 11,
+    marginBottom: 2
+  },
+  copyStatus: {
+    color: '#c9d1d9',
+    fontSize: 11
   },
   warningTitle: {
     color: '#e3b341'
