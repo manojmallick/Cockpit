@@ -15,7 +15,7 @@ function safeJsonParse(str) {
 
 function normalizePath(p) {
   if (!p) return '';
-  return path.resolve(p).toLowerCase();
+  return path.resolve(p).replace(/\\/g, '/').toLowerCase();
 }
 
 /**

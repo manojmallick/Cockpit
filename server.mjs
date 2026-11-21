@@ -13,6 +13,7 @@ import { startMdnsAdvertisement } from './agent/mdns.mjs';
 import { AgentSessionManager } from './agent/sessions.mjs';
 import { IdeBridgeManager } from './agent/ide-bridge.mjs';
 import { VerificationRunner } from './agent/verification.mjs';
+import { getMeshNetworkStatus } from './agent/mesh.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4317);
@@ -290,9 +291,13 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, HOST, () => {
   const lanIp = getLanIp();
+  const mesh = getMeshNetworkStatus();
   console.log(`Project Cockpit running at http://127.0.0.1:${PORT}  (data: ${DATA})`);
   if (isAgentMode) {
     console.log(`Machine agent active on LAN: http://${lanIp}:${PORT}`);
+    if (mesh.active) {
+      console.log(`Encrypted Mesh active (${mesh.provider}): http://${mesh.ip}:${PORT}`);
+    }
     startMdnsAdvertisement({ port: PORT });
   }
   if (isPairMode) {
@@ -303,7 +308,8 @@ server.listen(PORT, HOST, () => {
       code: session.code,
       fingerprint: session.fingerprint,
       expiresAt: session.expiresAt,
-      qrPayload: session.qrPayload
+      qrPayload: session.qrPayload,
+      tailscaleIp: mesh.active ? mesh.ip : null
     }));
   }
 });

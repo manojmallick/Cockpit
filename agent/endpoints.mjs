@@ -10,6 +10,7 @@ import { readAuditLog } from './audit.mjs';
 import { IdeBridgeManager } from './ide-bridge.mjs';
 import { VerificationRunner, formatVerificationTrend } from './verification.mjs';
 import { getScreenStatus } from './screen.mjs';
+import { getMeshNetworkStatus } from './mesh.mjs';
 
 const defaultSessionManager = new AgentSessionManager();
 const defaultIdeManager = new IdeBridgeManager();
@@ -127,6 +128,7 @@ export async function handleV1Route({
   // Machine info endpoint
   if (p === '/api/v1/machine' && req.method === 'GET') {
     const screen = getScreenStatus({ config });
+    const mesh = getMeshNetworkStatus();
     sendJson(res, 200, {
       machineId: os.hostname(),
       machineName: os.hostname(),
@@ -139,7 +141,8 @@ export async function handleV1Route({
       projectsCount: (snap.projects || []).length,
       activeProjectsCount: (snap.projects || []).filter((x) => !x.missing).length,
       scannedAt: snap.scannedAt || null,
-      screen
+      screen,
+      mesh
     });
     return true;
   }

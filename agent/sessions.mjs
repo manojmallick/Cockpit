@@ -312,12 +312,20 @@ export class AgentSessionManager {
     if (session.child && !session.child.killed) {
       this.clearPendingApproval(session, 'rejected', 'Session stopped by user');
       session.status = 'stopped';
-      session.child.kill('SIGTERM');
-      setTimeout(() => {
-        if (!session.child.killed) {
-          try { session.child.kill('SIGKILL'); } catch {}
+      if (process.platform === 'win32') {
+        try {
+          spawn('taskkill', ['/pid', String(session.child.pid), '/T', '/F'], { stdio: 'ignore' });
+        } catch {
+          session.child.kill();
         }
-      }, 1000);
+      } else {
+        session.child.kill('SIGTERM');
+        setTimeout(() => {
+          if (!session.child.killed) {
+            try { session.child.kill('SIGKILL'); } catch {}
+          }
+        }, 1000);
+      }
     }
     return { success: true };
   }

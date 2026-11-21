@@ -50,7 +50,8 @@ export function validateSafeCommand(item) {
   }
 
   const firstWord = path.basename(cmd.split(/\s+/)[0]);
-  if (!ALLOWED_RUNNERS.includes(firstWord)) {
+  const cleanExe = firstWord.replace(/\.(exe|cmd|bat)$/i, '');
+  if (!ALLOWED_RUNNERS.includes(cleanExe)) {
     return { valid: false, reason: `Executable '${firstWord}' is not in allowed test runners` };
   }
 
