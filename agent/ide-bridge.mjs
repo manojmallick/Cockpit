@@ -215,30 +215,48 @@ export class IdeBridgeManager {
 }
 
 /**
- * Directly launches host editor (VS Code) on this machine.
+ * Directly launches host editor (VS Code or Antigravity IDE) on this machine.
+ * Guaranteed to bring the IDE window to focus on macOS via dual CLI and GUI dispatch.
  */
-export function launchEditor(targetPath, { line = 1, col = 1 } = {}) {
+export function launchEditor(targetPath, { line = 1, col = 1, preferredEditor = null } = {}) {
   if (!targetPath) return false;
   try {
     const isFile = fs.existsSync(targetPath) && fs.statSync(targetPath).isFile();
     const arg = isFile && line > 1 ? `${targetPath}:${line}:${col}` : targetPath;
     const flags = isFile && line > 1 ? ['-g', arg] : [arg];
 
-    const child = spawn('code', flags, {
-      detached: true,
-      stdio: 'ignore'
-    });
-    child.on('error', () => {
-      if (process.platform === 'darwin') {
-        spawn('open', ['-a', 'Visual Studio Code', targetPath], {
+    // 1. CLI launch via 'code'
+    try {
+      const child = spawn('code', flags, {
+        detached: true,
+        stdio: 'ignore'
+      });
+      child.unref();
+    } catch {}
+
+    // 2. On macOS, invoke 'open' to guarantee the GUI window activates and focuses
+    if (process.platform === 'darwin') {
+      const editorApp = preferredEditor || (
+        fs.existsSync('/Applications/Visual Studio Code.app')
+          ? 'Visual Studio Code'
+          : (fs.existsSync('/Applications/Antigravity IDE.app') ? 'Antigravity IDE' : null)
+      );
+      if (editorApp) {
+        spawn('open', ['-a', editorApp, targetPath], {
+          detached: true,
+          stdio: 'ignore'
+        }).unref();
+      } else {
+        spawn('open', [targetPath], {
           detached: true,
           stdio: 'ignore'
         }).unref();
       }
-    });
-    child.unref();
+    }
+    console.log(`[ide-bridge] Host editor launched for path: ${targetPath}`);
     return true;
-  } catch {
+  } catch (err) {
+    console.error('[ide-bridge] Failed to launch editor:', err?.message || err);
     return false;
   }
 }

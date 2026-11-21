@@ -1,6 +1,6 @@
 // mobile/src/screens/ProjectDetailScreen.tsx: Detailed project inspection with Git status, cross-machine copies, divergence flags, IDE bridge, and remote task runner.
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -8,7 +8,8 @@ import {
   ScrollView,
   TouchableOpacity,
   ActivityIndicator,
-  Platform
+  Platform,
+  Alert
 } from 'react-native';
 import type {
   ProjectDetail,
@@ -36,6 +37,9 @@ interface ProjectDetailScreenProps {
   onRunTask?: (task: string) => Promise<TaskRunResult>;
   onRunVerification?: (commandId?: string) => Promise<VerificationRunResponse>;
   onOpenInIde?: (file?: string) => Promise<void>;
+  onStartSession?: (agent: string, command?: string) => Promise<{ success: boolean; session: any }>;
+  onStopSession?: (sessionId: string) => Promise<{ success: boolean; reason?: string }>;
+  onFetchSessionOutput?: (sessionId: string) => Promise<{ session: any }>;
   onOpenScreen?: () => void;
   onBack: () => void;
 }
@@ -52,9 +56,17 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
   onRunTask,
   onRunVerification,
   onOpenInIde,
+  onStartSession,
+  onStopSession,
+  onFetchSessionOutput,
   onOpenScreen,
   onBack
 }) => {
+  const [openingIde, setOpeningIde] = useState(false);
+  const [activeSession, setActiveSession] = useState<any | null>(null);
+  const [startingSession, setStartingSession] = useState<string | null>(null);
+  const [sessionOutput, setSessionOutput] = useState<string>('');
+  const [stoppingSession, setStoppingSession] = useState(false);
   const [runningTask, setRunningTask] = useState(false);
   const [taskResult, setTaskResult] = useState<TaskRunResult | null>(null);
   const [taskError, setTaskError] = useState<string | null>(null);
@@ -64,6 +76,62 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
   const [verificationError, setVerificationError] = useState<string | null>(null);
   const [historyList, setHistoryList] = useState<VerificationHistoryEntry[]>(verificationHistory);
   const [currentTrend, setCurrentTrend] = useState<VerificationTrend | null>(verificationTrend || null);
+
+  useEffect(() => {
+    if (!activeSession || !onFetchSessionOutput) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await onFetchSessionOutput(activeSession.id);
+        if (res?.session) {
+          if (res.session.output) setSessionOutput(res.session.output);
+          if (res.session.status !== 'running') {
+            setActiveSession(null);
+          }
+        }
+      } catch {}
+    }, 2000);
+    return () => clearInterval(timer);
+  }, [activeSession, onFetchSessionOutput]);
+
+  const handleOpenIdePress = async () => {
+    if (!onOpenInIde || openingIde) return;
+    setOpeningIde(true);
+    try {
+      await onOpenInIde();
+    } finally {
+      setOpeningIde(false);
+    }
+  };
+
+  const handleStartAgent = async (agentName: string) => {
+    if (!onStartSession || startingSession) return;
+    setStartingSession(agentName);
+    try {
+      const res = await onStartSession(agentName);
+      if (res?.session) {
+        setActiveSession(res.session);
+        setSessionOutput(res.session.output || `[Started ${agentName} session (${res.session.id})... Waiting for terminal output]\n`);
+      }
+    } catch (err: any) {
+      Alert.alert('Agent Launch Error', err?.message || 'Failed to start agent session');
+    } finally {
+      setStartingSession(null);
+    }
+  };
+
+  const handleStopAgent = async () => {
+    if (!activeSession || !onStopSession || stoppingSession) return;
+    setStoppingSession(true);
+    try {
+      await onStopSession(activeSession.id);
+      setActiveSession(null);
+      setSessionOutput((prev) => prev + '\n[Session terminated by user]');
+    } catch (err: any) {
+      Alert.alert('Stop Error', err?.message || 'Failed to stop session');
+    } finally {
+      setStoppingSession(false);
+    }
+  };
 
   const handleRunTests = async () => {
     if (!onRunTask) return;
@@ -193,10 +261,15 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
             </View>
             {onOpenInIde && (
               <TouchableOpacity
-                style={styles.ideButton}
-                onPress={() => onOpenInIde()}
+                style={[styles.ideButton, openingIde && styles.buttonDisabled]}
+                onPress={handleOpenIdePress}
+                disabled={openingIde}
               >
-                <Text style={styles.ideButtonText}>Open in IDE</Text>
+                {openingIde ? (
+                  <ActivityIndicator color="#58a6ff" size="small" />
+                ) : (
+                  <Text style={styles.ideButtonText}>Open in IDE</Text>
+                )}
               </TouchableOpacity>
             )}
           </View>
@@ -253,6 +326,81 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
             </View>
           )}
         </View>
+
+        {/* Agent Session Runner (Phase 3) */}
+        {onStartSession && (
+          <View style={[styles.card, styles.sessionCard]}>
+            <View style={styles.ideHeader}>
+              <View>
+                <Text style={styles.cardTitle}>Agent Sessions (PTY)</Text>
+                <Text style={styles.subtext}>
+                  {activeSession ? `🟢 ${activeSession.agent?.toUpperCase() || 'AGENT'} active (${activeSession.id})` : 'Start a managed session on this project'}
+                </Text>
+              </View>
+              {activeSession && onStopSession && (
+                <TouchableOpacity
+                  style={[styles.stopSessionButton, stoppingSession && styles.buttonDisabled]}
+                  onPress={handleStopAgent}
+                  disabled={stoppingSession}
+                >
+                  <Text style={styles.stopSessionButtonText}>⏹ Stop</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {!activeSession ? (
+              <View style={styles.agentButtonsRow}>
+                <TouchableOpacity
+                  style={[styles.agentLaunchBtn, startingSession === 'claude' && styles.buttonDisabled]}
+                  onPress={() => handleStartAgent('claude')}
+                  disabled={!!startingSession}
+                >
+                  {startingSession === 'claude' ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.agentLaunchBtnText}>⚡ Claude</Text>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.agentLaunchBtn, startingSession === 'codex' && styles.buttonDisabled]}
+                  onPress={() => handleStartAgent('codex')}
+                  disabled={!!startingSession}
+                >
+                  {startingSession === 'codex' ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.agentLaunchBtnText}>🤖 Codex</Text>
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.agentLaunchBtn, startingSession === 'agy' && styles.buttonDisabled]}
+                  onPress={() => handleStartAgent('agy')}
+                  disabled={!!startingSession}
+                >
+                  {startingSession === 'agy' ? (
+                    <ActivityIndicator size="small" color="#ffffff" />
+                  ) : (
+                    <Text style={styles.agentLaunchBtnText}>🌌 Antigravity</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.activeSessionContainer}>
+                <Text style={styles.sessionTerminalHeader}>Live Terminal Stream ({activeSession.command}):</Text>
+                <View style={styles.squeezedOutputBox}>
+                  <Text style={styles.squeezedOutputText} numberOfLines={20}>
+                    {sessionOutput || '[Agent session running, waiting for output...]'}
+                  </Text>
+                </View>
+                <Text style={styles.sessionHelpSubtext}>
+                  * Prompts requiring authorization automatically pop up on your phone.
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
 
         {/* Truth Engine & Verification (Phase 5) */}
         <View style={[styles.card, styles.verificationCard]}>
@@ -1080,5 +1228,55 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#c9d1d9',
     fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
+  },
+  sessionCard: {
+    borderColor: '#388bfd33'
+  },
+  stopSessionButton: {
+    backgroundColor: '#da3633',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 6
+  },
+  stopSessionButtonText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '700'
+  },
+  agentButtonsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginTop: 6
+  },
+  agentLaunchBtn: {
+    flex: 1,
+    backgroundColor: '#21262d',
+    borderColor: '#30363d',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  agentLaunchBtnText: {
+    color: '#c9d1d9',
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  activeSessionContainer: {
+    marginTop: 6
+  },
+  sessionTerminalHeader: {
+    color: '#8b949e',
+    fontSize: 11,
+    fontWeight: '600',
+    marginBottom: 4
+  },
+  sessionHelpSubtext: {
+    color: '#8b949e',
+    fontSize: 11,
+    marginTop: 6,
+    fontStyle: 'italic'
   }
 });

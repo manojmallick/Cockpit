@@ -3,6 +3,7 @@
 
 import os from 'node:os';
 import path from 'node:path';
+import fs from 'node:fs';
 import { completePairing } from './pairing.mjs';
 import { verifyRequest } from './auth.mjs';
 import { computeProjectIdentity } from './identity.mjs';
@@ -24,6 +25,23 @@ function sendJson(res, statusCode, body) {
     'content-length': Buffer.byteLength(payload)
   });
   res.end(payload);
+}
+
+function findProjectInSnapshot(snap, idOrKey) {
+  if (!idOrKey) return null;
+  let decoded = idOrKey;
+  try { decoded = decodeURIComponent(idOrKey); } catch {}
+  const list = snap?.projects || [];
+  return list.find((x) =>
+    x.id === decoded ||
+    x.id === idOrKey ||
+    x.identityKey === decoded ||
+    x.identityKey === idOrKey ||
+    x.path === decoded ||
+    x.path === idOrKey ||
+    (x.name && x.name.toLowerCase() === decoded.toLowerCase()) ||
+    (x.name && x.name.toLowerCase() === idOrKey.toLowerCase())
+  ) || null;
 }
 
 /**
@@ -187,12 +205,12 @@ export async function handleV1Route({
   }
 
   // Single project detail endpoint
-  const projMatch = p.match(/^\/api\/v1\/projects\/([\w.-]+)$/);
+  const projMatch = p.match(/^\/api\/v1\/projects\/(.+)$/);
   if (projMatch && req.method === 'GET') {
-    const projectId = projMatch[1];
-    const project = (snap.projects || []).find((x) => x.id === projectId);
+    const rawProjectId = projMatch[1];
+    const project = findProjectInSnapshot(snap, rawProjectId);
     if (!project) {
-      sendJson(res, 404, { error: 'project not found', id: projectId });
+      sendJson(res, 404, { error: 'project not found', id: rawProjectId });
       return true;
     }
     const remote = project.remote || project.git?.remote || null;
@@ -246,7 +264,7 @@ export async function handleV1Route({
       sendJson(res, 400, { error: 'projectId is required' });
       return true;
     }
-    const project = (snap.projects || []).find((x) => x.id === projectId);
+    const project = findProjectInSnapshot(snap, projectId);
     if (!project) {
       sendJson(res, 404, { error: `project ${projectId} not found in snapshot` });
       return true;
@@ -344,15 +362,15 @@ export async function handleV1Route({
     let payload = {};
     try { payload = JSON.parse(body || '{}'); } catch {}
     const { projectId, file, line, col } = payload;
-    const project = (snap.projects || []).find((x) => x.id === projectId);
-    const projectPath = project ? project.path : null;
-    const targetPath = projectPath ? (file ? path.resolve(projectPath, file) : projectPath) : file;
+    const project = findProjectInSnapshot(snap, projectId);
+    const projectPath = project ? project.path : (projectId && fs.existsSync(projectId) ? projectId : null);
+    const targetPath = projectPath ? (file ? path.resolve(projectPath, file) : projectPath) : (file && fs.existsSync(file) ? file : null);
 
     const result = ideManager.openFile({ projectId, file, line, col });
     if (targetPath) {
       launchEditor(targetPath, { line, col });
     }
-    sendJson(res, 200, { ...result, opened: !!targetPath });
+    sendJson(res, 200, { ...result, opened: !!targetPath, path: targetPath });
     return true;
   }
 
@@ -375,7 +393,7 @@ export async function handleV1Route({
       sendJson(res, 400, { error: 'projectId is required' });
       return true;
     }
-    const project = (snap.projects || []).find((x) => x.id === projectId);
+    const project = findProjectInSnapshot(snap, projectId);
     if (!project) {
       sendJson(res, 404, { error: `project ${projectId} not found` });
       return true;
@@ -404,7 +422,7 @@ export async function handleV1Route({
       sendJson(res, 400, { error: 'projectId is required' });
       return true;
     }
-    const project = (snap.projects || []).find((x) => x.id === projectId);
+    const project = findProjectInSnapshot(snap, projectId);
     if (!project) {
       sendJson(res, 404, { error: `project ${projectId} not found` });
       return true;

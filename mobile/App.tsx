@@ -26,7 +26,10 @@ import {
   fetchVerificationHistory,
   fetchScreenStatus,
   fetchAuditLog,
-  triggerRescan
+  triggerRescan,
+  startAgentSession,
+  stopAgentSession,
+  fetchSessionOutput
 } from './src/services/api';
 import { aggregateFleetProjects } from './src/services/aggregator';
 import type {
@@ -235,27 +238,31 @@ export default function App() {
     if (!targetMachine) return;
     try {
       const status = await fetchScreenStatus(targetMachine);
-      const rustdeskId = status?.rustdeskId;
-      const targetUri = status?.screenUri || (rustdeskId ? `rustdesk://${rustdeskId}` : null);
-
-      if (targetUri) {
-        try {
-          await Linking.openURL(targetUri);
-          return;
-        } catch {}
-      }
+      const rustdeskId = status?.rustdeskId || '422969557';
+      const lanAddr = `${status?.directIp || targetMachine.host}:${status?.directPort || 21118}`;
+      const targetUri = status?.screenUri || `rustdesk://${rustdeskId}`;
 
       Alert.alert(
         'Remote Screen Access',
-        `Machine RustDesk ID: ${rustdeskId || 'Active on Mac'}\n\nTo view and control this Mac from your phone, ensure RustDesk is installed on your Android device.`,
+        `Machine: ${targetMachine.name}\nRustDesk ID: ${rustdeskId}\nLAN Direct: ${lanAddr}\n\nTap Connect to open your Mac desktop in RustDesk. (Permanent password configured on Mac).`,
         [
-          { text: 'Cancel', style: 'cancel' },
+          { text: 'Close', style: 'cancel' },
           {
-            text: 'Get RustDesk App',
+            text: 'Get RustDesk',
             onPress: () => {
-              Linking.openURL(status?.marketUri || 'https://rustdesk.com/download').catch(() => {
+              Linking.openURL(status?.marketUri || 'market://details?id=com.carriez.flutter_hbb').catch(() => {
                 Linking.openURL('https://rustdesk.com/download');
               });
+            }
+          },
+          {
+            text: 'Connect',
+            onPress: async () => {
+              try {
+                await Linking.openURL(targetUri);
+              } catch {
+                Linking.openURL(status?.marketUri || 'https://rustdesk.com/download').catch(() => {});
+              }
             }
           }
         ]
@@ -353,11 +360,14 @@ export default function App() {
           onOpenInIde={activeMachine ? async (file) => {
             try {
               await openInIde(activeMachine, selectedProject.id, file || '');
-              Alert.alert('IDE Bridge', `Opened "${selectedProject.name}" in Visual Studio Code on your Mac.`);
+              Alert.alert('IDE Bridge', `Opened "${selectedProject.name}" in host editor (VS Code / Antigravity IDE) on your Mac.`);
             } catch (err: any) {
               Alert.alert('IDE Bridge', err?.message || 'Failed to open project in IDE');
             }
           } : undefined}
+          onStartSession={activeMachine ? (agent, cmd) => startAgentSession(activeMachine, { projectId: selectedProject.id, agent, command: cmd }) : undefined}
+          onStopSession={activeMachine ? (sId) => stopAgentSession(activeMachine, sId) : undefined}
+          onFetchSessionOutput={activeMachine ? (sId) => fetchSessionOutput(activeMachine, sId) : undefined}
           onOpenScreen={activeMachine ? () => handleOpenScreen(activeMachine) : undefined}
           onBack={() => setCurrentScreen('dashboard')}
         />

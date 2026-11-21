@@ -15,6 +15,7 @@ import { IdeBridgeManager } from './agent/ide-bridge.mjs';
 import { VerificationRunner } from './agent/verification.mjs';
 import { getMeshNetworkStatus } from './agent/mesh.mjs';
 import { createBackup } from './agent/backup.mjs';
+import { ensureRustDeskRunning } from './agent/screen.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4317);
@@ -366,6 +367,7 @@ server.listen(PORT, HOST, () => {
   const mesh = getMeshNetworkStatus();
   console.log(`Project Cockpit running at http://127.0.0.1:${PORT}  (data: ${DATA})`);
   if (isAgentMode) {
+    ensureRustDeskRunning();
     console.log(`Machine agent active on LAN: http://${lanIp}:${PORT}`);
     if (mesh.active) {
       console.log(`Encrypted Mesh active (${mesh.provider}): http://${mesh.ip}:${PORT}`);

@@ -150,7 +150,7 @@ export function getScreenStatus({ config = {}, appPath = null, configPath = null
     directPort,
     screenUri,
     downloadUri: 'https://rustdesk.com/download',
-    marketUri: 'market://details?id=com.carriez.rustdesk',
+    marketUri: 'market://details?id=com.carriez.flutter_hbb',
     setupDoc: 'docs/screen-setup.md'
   };
 }
@@ -162,7 +162,11 @@ export function ensureRustDeskRunning() {
   const platform = os.platform();
   if (platform === 'darwin') {
     try {
-      child_process.spawn('open', ['-a', 'RustDesk'], { detached: true, stdio: 'ignore' }).unref();
+      // Check if RustDesk is already running to avoid redundant activations
+      const running = child_process.execSync('pgrep -x RustDesk || true', { encoding: 'utf8', timeout: 1000 }).trim();
+      if (!running) {
+        child_process.spawn('open', ['-a', 'RustDesk'], { detached: true, stdio: 'ignore' }).unref();
+      }
       return true;
     } catch {
       return false;
