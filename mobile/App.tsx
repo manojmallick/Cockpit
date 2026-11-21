@@ -230,24 +230,33 @@ export default function App() {
     if (!targetMachine) return;
     try {
       const status = await fetchScreenStatus(targetMachine);
-      const targetUri = status?.screenUri || (status?.rustdeskId ? `rustdesk://${status.rustdeskId}` : null);
-      if (targetUri && await Linking.canOpenURL(targetUri)) {
-        await Linking.openURL(targetUri);
-      } else if (targetUri) {
+      const rustdeskId = status?.rustdeskId;
+      const targetUri = status?.screenUri || (rustdeskId ? `rustdesk://${rustdeskId}` : null);
+
+      if (targetUri) {
         try {
           await Linking.openURL(targetUri);
-        } catch {
-          if (status?.marketUri && await Linking.canOpenURL(status.marketUri)) {
-            await Linking.openURL(status.marketUri);
-          } else {
-            await Linking.openURL(status?.downloadUri || 'https://rustdesk.com/download');
-          }
-        }
-      } else {
-        await Linking.openURL(status?.downloadUri || 'https://rustdesk.com/download');
+          return;
+        } catch {}
       }
+
+      Alert.alert(
+        'Remote Screen Access',
+        `Machine RustDesk ID: ${rustdeskId || 'Active on Mac'}\n\nTo view and control this Mac from your phone, ensure RustDesk is installed on your Android device.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Get RustDesk App',
+            onPress: () => {
+              Linking.openURL(status?.marketUri || 'https://rustdesk.com/download').catch(() => {
+                Linking.openURL('https://rustdesk.com/download');
+              });
+            }
+          }
+        ]
+      );
     } catch (err: any) {
-      Alert.alert('Remote Screen', err?.message || 'Could not open RustDesk');
+      Alert.alert('Remote Screen', err?.message || 'Could not connect to machine screen');
     }
   };
 
@@ -296,7 +305,14 @@ export default function App() {
           verificationTrend={verificationTrend}
           onRunTask={activeMachine ? (task) => runProjectTask(activeMachine, selectedProject.id, task) : undefined}
           onRunVerification={activeMachine ? (cmdId) => runVerification(activeMachine, selectedProject.id, cmdId) : undefined}
-          onOpenInIde={activeMachine ? async (file) => { await openInIde(activeMachine, selectedProject.id, file || ''); } : undefined}
+          onOpenInIde={activeMachine ? async (file) => {
+            try {
+              await openInIde(activeMachine, selectedProject.id, file || '');
+              Alert.alert('IDE Bridge', `Opened "${selectedProject.name}" in Visual Studio Code on your Mac.`);
+            } catch (err: any) {
+              Alert.alert('IDE Bridge', err?.message || 'Failed to open project in IDE');
+            }
+          } : undefined}
           onOpenScreen={activeMachine ? () => handleOpenScreen(activeMachine) : undefined}
           onBack={() => setCurrentScreen('dashboard')}
         />

@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import child_process from 'node:child_process';
 
 /**
  * Standard paths where RustDesk app binary is located.
@@ -108,6 +109,29 @@ export function getScreenStatus({ config = {}, appPath = null, configPath = null
     }
   }
 
+  // 2b. Query RustDesk binary CLI directly if ID is encrypted or not in TOML
+  if (!rustdeskId && isInstalled && !configPath) {
+    const platform = os.platform();
+    for (const app of appPaths) {
+      const binPath = platform === 'darwin'
+        ? path.join(app, 'Contents/MacOS/RustDesk')
+        : (platform === 'win32' ? app : '/usr/bin/rustdesk');
+      if (fs.existsSync(binPath)) {
+        try {
+          const out = child_process.execFileSync(binPath, ['--get-id'], {
+            encoding: 'utf8',
+            timeout: 2000,
+            stdio: ['ignore', 'pipe', 'ignore']
+          }).trim();
+          if (out && /^[a-zA-Z0-9_-]+$/.test(out)) {
+            rustdeskId = out;
+            break;
+          }
+        } catch {}
+      }
+    }
+  }
+
   const directIp = getPrimaryLanIp();
   const directPort = 21118; // default RustDesk direct port
 
@@ -129,4 +153,20 @@ export function getScreenStatus({ config = {}, appPath = null, configPath = null
     marketUri: 'market://details?id=com.carriez.rustdesk',
     setupDoc: 'docs/screen-setup.md'
   };
+}
+
+/**
+ * Ensures RustDesk application is running on this machine.
+ */
+export function ensureRustDeskRunning() {
+  const platform = os.platform();
+  if (platform === 'darwin') {
+    try {
+      child_process.spawn('open', ['-a', 'RustDesk'], { detached: true, stdio: 'ignore' }).unref();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }

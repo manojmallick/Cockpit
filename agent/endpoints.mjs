@@ -8,9 +8,9 @@ import { verifyRequest } from './auth.mjs';
 import { computeProjectIdentity } from './identity.mjs';
 import { AgentSessionManager } from './sessions.mjs';
 import { readAuditLog } from './audit.mjs';
-import { IdeBridgeManager } from './ide-bridge.mjs';
+import { IdeBridgeManager, launchEditor } from './ide-bridge.mjs';
 import { VerificationRunner, formatVerificationTrend } from './verification.mjs';
-import { getScreenStatus } from './screen.mjs';
+import { getScreenStatus, ensureRustDeskRunning } from './screen.mjs';
 import { getMeshNetworkStatus } from './mesh.mjs';
 
 const defaultSessionManager = new AgentSessionManager();
@@ -344,8 +344,15 @@ export async function handleV1Route({
     let payload = {};
     try { payload = JSON.parse(body || '{}'); } catch {}
     const { projectId, file, line, col } = payload;
+    const project = (snap.projects || []).find((x) => x.id === projectId);
+    const projectPath = project ? project.path : null;
+    const targetPath = projectPath ? (file ? path.resolve(projectPath, file) : projectPath) : file;
+
     const result = ideManager.openFile({ projectId, file, line, col });
-    sendJson(res, 200, result);
+    if (targetPath) {
+      launchEditor(targetPath, { line, col });
+    }
+    sendJson(res, 200, { ...result, opened: !!targetPath });
     return true;
   }
 
@@ -432,6 +439,7 @@ export async function handleV1Route({
 
   // Remote Screen status endpoint (Phase 6 RustDesk Integration)
   if (p === '/api/v1/screen/status' && req.method === 'GET') {
+    ensureRustDeskRunning();
     const screen = getScreenStatus({ config });
     sendJson(res, 200, { ok: true, screen });
     return true;

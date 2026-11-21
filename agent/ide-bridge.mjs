@@ -213,3 +213,32 @@ export class IdeBridgeManager {
     });
   }
 }
+
+/**
+ * Directly launches host editor (VS Code) on this machine.
+ */
+export function launchEditor(targetPath, { line = 1, col = 1 } = {}) {
+  if (!targetPath) return false;
+  try {
+    const isFile = fs.existsSync(targetPath) && fs.statSync(targetPath).isFile();
+    const arg = isFile && line > 1 ? `${targetPath}:${line}:${col}` : targetPath;
+    const flags = isFile && line > 1 ? ['-g', arg] : [arg];
+
+    const child = spawn('code', flags, {
+      detached: true,
+      stdio: 'ignore'
+    });
+    child.on('error', () => {
+      if (process.platform === 'darwin') {
+        spawn('open', ['-a', 'Visual Studio Code', targetPath], {
+          detached: true,
+          stdio: 'ignore'
+        }).unref();
+      }
+    });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
