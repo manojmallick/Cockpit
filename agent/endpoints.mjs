@@ -2,6 +2,7 @@
 // Zero runtime dependencies. Node 20+. Plain ESM JavaScript.
 
 import os from 'node:os';
+import path from 'node:path';
 import { completePairing } from './pairing.mjs';
 import { verifyRequest } from './auth.mjs';
 import { computeProjectIdentity } from './identity.mjs';

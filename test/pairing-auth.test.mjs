@@ -219,7 +219,7 @@ test('revoking a device cuts off authorization immediately', () => {
       method: 'GET',
       path: '/api/v1/machine',
       body: '',
-      timestamp: Date.now()
+      timestamp: Date.now() + 50
     });
     const afterRevoke = verifyRequest({ headers: newHeaders, method: 'GET', path: '/api/v1/machine', body: '', devicesFile });
     assert.equal(afterRevoke.authenticated, false);
