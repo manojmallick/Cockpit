@@ -3,18 +3,56 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { initiatePairing, listDevices, revokeDevice } from './agent/pairing.mjs';
+import { handleV1Route } from './agent/endpoints.mjs';
+import { formatPairingCard } from './agent/qr.mjs';
+import { startMdnsAdvertisement } from './agent/mdns.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4317);
-const HOST = '127.0.0.1';
 const CONFIG = process.env.COCKPIT_CONFIG || path.join(HERE, 'config.json');
 const DATA = process.env.COCKPIT_DATA || path.join(HERE, 'data');
+const DEVICES = path.join(DATA, 'devices.json');
 const PUBLIC = path.join(HERE, 'public');
 const CTX = path.join(DATA, 'context');
 const STATE = path.join(DATA, 'state.json');
 fs.mkdirSync(CTX, { recursive: true });
+
+function getLanIp() {
+  const nets = os.networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name] || []) {
+      if (net.family === 'IPv4' && !net.internal) return net.address;
+    }
+  }
+  return '127.0.0.1';
+}
+
+if (process.argv.includes('--devices')) {
+  const devices = listDevices({ devicesFile: DEVICES });
+  console.log(`\nPaired Devices (${devices.length}):`);
+  if (!devices.length) console.log('  No devices paired.');
+  for (const d of devices) {
+    console.log(`- ${d.id}: "${d.name}" [paired ${d.pairedAt}] ${d.revoked ? '(REVOKED)' : '(active)'}`);
+  }
+  process.exit(0);
+}
+
+const revIdx = process.argv.indexOf('--revoke');
+if (revIdx >= 0) {
+  const id = process.argv[revIdx + 1];
+  if (!id) { console.error('Error: specify device id to revoke (--revoke <deviceId>)'); process.exit(1); }
+  const res = revokeDevice({ deviceId: id, devicesFile: DEVICES });
+  console.log(res.revoked ? `Device ${id} successfully revoked.` : `Failed to revoke ${id}: ${res.error}`);
+  process.exit(res.revoked ? 0 : 1);
+}
+
+const isPairMode = process.argv.includes('--pair');
+const isAgentMode = isPairMode || process.argv.includes('--agent') || process.env.COCKPIT_AGENT === '1';
+const HOST = isAgentMode ? '0.0.0.0' : '127.0.0.1';
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const FEATURE_RE = /^\s*[-*]\s*\[(idea|planned|building|built|verified)\]\s+(.+)$/i;
@@ -123,10 +161,28 @@ function readBody(req, limit = 1_000_000) {
 
 const server = http.createServer(async (req, res) => {
   try {
-    // DNS-rebinding guard: only answer to loopback host names.
+    const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+
+    // Mobile / Agent API routes (/api/v1/*)
+    if (url.pathname.startsWith('/api/v1/')) {
+      const reqBody = await readBody(req);
+      const handled = await handleV1Route({
+        req,
+        res,
+        url,
+        body: reqBody,
+        devicesFile: DEVICES,
+        getSnapshot: () => snapshot(),
+        getScanStatus: () => ({ isScanning: false, lastScannedAt: snapshot().scannedAt }),
+        triggerRescan: (only) => rescan(only)
+      });
+      if (handled) return;
+    }
+
+    // DNS-rebinding guard: only answer to loopback host names for browser UI.
     const host = (req.headers.host || '').replace(/:\d+$/, '');
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(host)) return send(res, 403, { error: 'forbidden host' });
-    const url = new URL(req.url, `http://${HOST}`);
+
     const mutating = req.method !== 'GET' && req.method !== 'HEAD';
     // Custom header forces a CORS preflight for cross-site pages, which we never approve.
     if (mutating && req.headers['x-cockpit'] !== '1') return send(res, 403, { error: 'missing x-cockpit header' });
@@ -218,4 +274,22 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, HOST, () => console.log(`Project Cockpit running at http://${HOST}:${PORT}  (data: ${DATA})`));
+server.listen(PORT, HOST, () => {
+  const lanIp = getLanIp();
+  console.log(`Project Cockpit running at http://127.0.0.1:${PORT}  (data: ${DATA})`);
+  if (isAgentMode) {
+    console.log(`Machine agent active on LAN: http://${lanIp}:${PORT}`);
+    startMdnsAdvertisement({ port: PORT });
+  }
+  if (isPairMode) {
+    const session = initiatePairing({ host: lanIp, port: PORT });
+    console.log(formatPairingCard({
+      host: lanIp,
+      port: PORT,
+      code: session.code,
+      fingerprint: session.fingerprint,
+      expiresAt: session.expiresAt,
+      qrPayload: session.qrPayload
+    }));
+  }
+});
