@@ -347,7 +347,7 @@ server.on('error', (err) => {
         clearInterval(checkInterval);
         console.log('\nPairing session expired.\n');
         process.exit(0);
-      }, 300000);
+      }, 3600000);
       return;
     }
 

@@ -27,7 +27,9 @@ export function getMachineFingerprint() {
 /**
  * Initiates a new one-time pairing session.
  */
-export function initiatePairing({ host = '127.0.0.1', port = 4317, ttlMs = 300000, pairingFile = null } = {}) {
+export function initiatePairing({ host = '127.0.0.1', port = 4317, ttlMs = 3600000, pairingFile = null } = {}) {
+  failedAttempts = 0;
+  lockoutUntil = 0;
   const code = crypto.randomBytes(4).toString('hex').toUpperCase();
   const fingerprint = getMachineFingerprint();
   const expiresAt = Date.now() + ttlMs;
@@ -74,21 +76,19 @@ export function completePairing({ code, deviceId, deviceName, devicesFile, pairi
     };
   }
 
-  // Load from pairingFile if not in memory
-  if ((!activePairing || activePairing.expiresAt < now) && pairingFile && fs.existsSync(pairingFile)) {
+  // Load from pairingFile if provided, ensuring in-sync state with any active or new CLI pairing session
+  if (pairingFile && fs.existsSync(pairingFile)) {
     try {
       const saved = JSON.parse(fs.readFileSync(pairingFile, 'utf8'));
       if (saved && saved.expiresAt >= now) {
-        activePairing = saved;
+        if (!activePairing || saved.expiresAt > activePairing.expiresAt || saved.code !== activePairing.code) {
+          activePairing = saved;
+        }
       }
     } catch {}
   }
 
   if (!activePairing || activePairing.expiresAt < now) {
-    failedAttempts++;
-    if (failedAttempts >= MAX_FAILED_ATTEMPTS) {
-      lockoutUntil = now + LOCKOUT_MS;
-    }
     return { success: false, reason: 'Pairing session expired or not initiated' };
   }
 
