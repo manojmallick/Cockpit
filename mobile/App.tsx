@@ -1,7 +1,7 @@
 // mobile/App.tsx: Root Expo application component for Project Cockpit.
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { StyleSheet, View, StatusBar } from 'react-native';
+import { StyleSheet, View, StatusBar, Linking, Alert } from 'react-native';
 import { PairingScreen } from './src/screens/PairingScreen';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { ProjectDetailScreen } from './src/screens/ProjectDetailScreen';
@@ -22,7 +22,8 @@ import {
   openInIde,
   runProjectTask,
   runVerification,
-  fetchVerificationHistory
+  fetchVerificationHistory,
+  fetchScreenStatus
 } from './src/services/api';
 import { aggregateFleetProjects } from './src/services/aggregator';
 import type {
@@ -223,6 +224,33 @@ export default function App() {
     }
   };
 
+  // Open remote screen (RustDesk integration)
+  const handleOpenScreen = async (machine?: PairedMachine | null) => {
+    const targetMachine = machine || activeMachine;
+    if (!targetMachine) return;
+    try {
+      const status = await fetchScreenStatus(targetMachine);
+      const targetUri = status?.screenUri || (status?.rustdeskId ? `rustdesk://${status.rustdeskId}` : null);
+      if (targetUri && await Linking.canOpenURL(targetUri)) {
+        await Linking.openURL(targetUri);
+      } else if (targetUri) {
+        try {
+          await Linking.openURL(targetUri);
+        } catch {
+          if (status?.marketUri && await Linking.canOpenURL(status.marketUri)) {
+            await Linking.openURL(status.marketUri);
+          } else {
+            await Linking.openURL(status?.downloadUri || 'https://rustdesk.com/download');
+          }
+        }
+      } else {
+        await Linking.openURL(status?.downloadUri || 'https://rustdesk.com/download');
+      }
+    } catch (err: any) {
+      Alert.alert('Remote Screen', err?.message || 'Could not open RustDesk');
+    }
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" backgroundColor="#0d1117" />
@@ -252,6 +280,7 @@ export default function App() {
           onSelectProject={handleSelectProject}
           onSelectAggregatedProject={handleSelectAggregatedProject}
           onAddMachine={() => setCurrentScreen('pairing')}
+          onOpenScreen={handleOpenScreen}
         />
       )}
 
@@ -268,6 +297,7 @@ export default function App() {
           onRunTask={activeMachine ? (task) => runProjectTask(activeMachine, selectedProject.id, task) : undefined}
           onRunVerification={activeMachine ? (cmdId) => runVerification(activeMachine, selectedProject.id, cmdId) : undefined}
           onOpenInIde={activeMachine ? (file) => openInIde(activeMachine, selectedProject.id, file || '') : undefined}
+          onOpenScreen={activeMachine ? () => handleOpenScreen(activeMachine) : undefined}
           onBack={() => setCurrentScreen('dashboard')}
         />
       )}

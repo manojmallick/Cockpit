@@ -35,6 +35,7 @@ interface DashboardScreenProps {
   onSelectProject: (projectId: string) => void;
   onSelectAggregatedProject?: (project: AggregatedProject) => void;
   onAddMachine: () => void;
+  onOpenScreen?: (machine?: PairedMachine) => void;
 }
 
 export const DashboardScreen: React.FC<DashboardScreenProps> = ({
@@ -52,7 +53,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onRefresh,
   onSelectProject,
   onSelectAggregatedProject,
-  onAddMachine
+  onAddMachine,
+  onOpenScreen
 }) => {
   const [filterHealth, setFilterHealth] = useState<HealthStatus | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -130,6 +132,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             </Text>
           </View>
           <View style={styles.headerButtons}>
+            {onOpenScreen && activeMachine && (
+              <TouchableOpacity
+                style={styles.screenButton}
+                onPress={() => onOpenScreen(activeMachine)}
+              >
+                <Text style={styles.screenButtonText}>🖥 Screen</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={[styles.modeToggle, viewMode === 'fleet' && styles.modeToggleActive]}
               onPress={() => onToggleViewMode(viewMode === 'fleet' ? 'machine' : 'fleet')}
@@ -453,6 +463,19 @@ const styles = StyleSheet.create({
   headerButtons: {
     flexDirection: 'row',
     gap: 8
+  },
+  screenButton: {
+    backgroundColor: '#21262d',
+    borderColor: '#8957e5',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6
+  },
+  screenButtonText: {
+    color: '#d2a8ff',
+    fontSize: 12,
+    fontWeight: '600'
   },
   modeToggle: {
     backgroundColor: '#21262d',

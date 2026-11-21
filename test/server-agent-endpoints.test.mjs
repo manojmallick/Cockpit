@@ -129,6 +129,7 @@ test('API v1 phone endpoints lifecycle', async () => {
     assert.ok(machineRes.body.hostname);
     assert.ok(machineRes.body.platform);
     assert.equal(machineRes.body.projectsCount, 2);
+    assert.ok(machineRes.body.screen);
 
     // 4. Authenticated request to /api/v1/projects
     const projectsHeaders = signRequest({
@@ -314,6 +315,22 @@ test('API v1 phone endpoints lifecycle', async () => {
     assert.equal(histRes.status, 200);
     assert.equal(histRes.body.history.length, 1);
     assert.equal(histRes.body.history[0].projectId, 'sigmap');
+
+    // 15. Authenticated screen status query (Phase 6 Remote Screen)
+    const screenHeaders = signRequest({
+      deviceId: 'phone-test-1',
+      deviceSecret,
+      method: 'GET',
+      path: '/api/v1/screen/status',
+      body: '',
+      timestamp: Date.now()
+    });
+    const screenRes = await request(server, { path: '/api/v1/screen/status', headers: screenHeaders });
+    assert.equal(screenRes.status, 200);
+    assert.equal(screenRes.body.ok, true);
+    assert.ok(screenRes.body.screen);
+    assert.ok(screenRes.body.screen.downloadUri);
+    assert.ok(screenRes.body.screen.setupDoc);
   } finally {
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

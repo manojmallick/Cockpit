@@ -9,6 +9,7 @@ import { AgentSessionManager } from './sessions.mjs';
 import { readAuditLog } from './audit.mjs';
 import { IdeBridgeManager } from './ide-bridge.mjs';
 import { VerificationRunner, formatVerificationTrend } from './verification.mjs';
+import { getScreenStatus } from './screen.mjs';
 
 const defaultSessionManager = new AgentSessionManager();
 const defaultIdeManager = new IdeBridgeManager();
@@ -39,7 +40,8 @@ export async function handleV1Route({
   sessionManager = defaultSessionManager,
   ideManager = defaultIdeManager,
   verificationRunner = defaultVerificationRunner,
-  auditFile = null
+  auditFile = null,
+  config = {}
 }) {
   const p = url.pathname;
   if (!p.startsWith('/api/v1/')) return false;
@@ -124,6 +126,7 @@ export async function handleV1Route({
 
   // Machine info endpoint
   if (p === '/api/v1/machine' && req.method === 'GET') {
+    const screen = getScreenStatus({ config });
     sendJson(res, 200, {
       machineId: os.hostname(),
       machineName: os.hostname(),
@@ -135,7 +138,8 @@ export async function handleV1Route({
       version: '0.2.0',
       projectsCount: (snap.projects || []).length,
       activeProjectsCount: (snap.projects || []).filter((x) => !x.missing).length,
-      scannedAt: snap.scannedAt || null
+      scannedAt: snap.scannedAt || null,
+      screen
     });
     return true;
   }
@@ -417,6 +421,13 @@ export async function handleV1Route({
     const history = verificationRunner.getHistory(projId);
     const trend = formatVerificationTrend(history);
     sendJson(res, 200, { projectId: projId, history, trend });
+    return true;
+  }
+
+  // Remote Screen status endpoint (Phase 6 RustDesk Integration)
+  if (p === '/api/v1/screen/status' && req.method === 'GET') {
+    const screen = getScreenStatus({ config });
+    sendJson(res, 200, { ok: true, screen });
     return true;
   }
 

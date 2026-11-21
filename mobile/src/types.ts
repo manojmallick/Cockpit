@@ -2,6 +2,17 @@
 
 export type HealthStatus = 'attention' | 'watch' | 'ok';
 
+export interface ScreenStatus {
+  installed: boolean;
+  rustdeskId: string | null;
+  directIp: string;
+  directPort: number;
+  screenUri: string | null;
+  downloadUri: string;
+  marketUri: string;
+  setupDoc: string;
+}
+
 export interface MachineInfo {
   hostname: string;
   platform: string;
@@ -12,6 +23,7 @@ export interface MachineInfo {
   agentMode: boolean;
   pairedDevicesCount: number;
   timestamp: string;
+  screen?: ScreenStatus;
 }
 
 export interface Flag {

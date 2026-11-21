@@ -187,7 +187,8 @@ const server = http.createServer(async (req, res) => {
         sessionManager,
         ideManager,
         verificationRunner,
-        auditFile: AUDIT_FILE
+        auditFile: AUDIT_FILE,
+        config: loadConfig()
       });
       if (handled) return;
     }

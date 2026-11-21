@@ -14,7 +14,8 @@ import type {
   DiagnosticItem,
   TaskRunResult,
   VerificationRunResponse,
-  VerificationHistoryResponse
+  VerificationHistoryResponse,
+  ScreenStatus
 } from '../types';
 
 async function sha256Hex(data: string): Promise<string> {
@@ -272,4 +273,10 @@ export async function fetchVerificationHistory(
     `/api/v1/verification/history/${encodeURIComponent(projectId)}`
   );
 }
+
+export async function fetchScreenStatus(machine: PairedMachine): Promise<ScreenStatus> {
+  const res = await signedFetch<{ ok: boolean; screen: ScreenStatus }>(machine, 'GET', '/api/v1/screen/status');
+  return res.screen;
+}
+
 

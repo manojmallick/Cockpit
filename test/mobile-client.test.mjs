@@ -14,7 +14,8 @@ import {
   fetchProjects,
   fetchProjectDetail,
   runVerification,
-  fetchVerificationHistory
+  fetchVerificationHistory,
+  fetchScreenStatus
 } from '../mobile/src/services/api.ts';
 
 test('clientSignRequest creates valid HMAC headers that pass server verification', async () => {
@@ -160,6 +161,12 @@ test('mobile/src/services/api.ts WebCrypto client pairs and queries server', asy
     assert.equal(hist.history.length, 1);
     assert.equal(hist.history[0].success, true);
     assert.equal(hist.trend.lastRunSuccess, true);
+
+    // 7. Fetch remote screen status (Phase 6 RustDesk Integration)
+    const screen = await fetchScreenStatus(machine);
+    assert.ok(screen.downloadUri);
+    assert.ok(screen.marketUri);
+    assert.ok(screen.setupDoc);
   } finally {
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

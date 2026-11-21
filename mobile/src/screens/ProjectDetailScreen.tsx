@@ -36,6 +36,7 @@ interface ProjectDetailScreenProps {
   onRunTask?: (task: string) => Promise<TaskRunResult>;
   onRunVerification?: (commandId?: string) => Promise<VerificationRunResponse>;
   onOpenInIde?: (file?: string) => Promise<void>;
+  onOpenScreen?: () => void;
   onBack: () => void;
 }
 
@@ -51,6 +52,7 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
   onRunTask,
   onRunVerification,
   onOpenInIde,
+  onOpenScreen,
   onBack
 }) => {
   const [runningTask, setRunningTask] = useState(false);
@@ -119,10 +121,17 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
         <Text style={styles.navTitle} numberOfLines={1}>
           {project.name}
         </Text>
-        <View style={styles.healthTag}>
-          <Text style={[styles.healthTagText, project.health === 'attention' ? styles.textAttention : project.health === 'watch' ? styles.textWatch : styles.textOk]}>
-            {project.health.toUpperCase()}
-          </Text>
+        <View style={styles.navRightRow}>
+          {onOpenScreen && (
+            <TouchableOpacity style={styles.navScreenButton} onPress={onOpenScreen}>
+              <Text style={styles.navScreenButtonText}>🖥 Screen</Text>
+            </TouchableOpacity>
+          )}
+          <View style={styles.healthTag}>
+            <Text style={[styles.healthTagText, project.health === 'attention' ? styles.textAttention : project.health === 'watch' ? styles.textWatch : styles.textOk]}>
+              {project.health.toUpperCase()}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -561,6 +570,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#f0f6fc',
     textAlign: 'center'
+  },
+  navRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8
+  },
+  navScreenButton: {
+    backgroundColor: '#21262d',
+    borderColor: '#8957e5',
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 4
+  },
+  navScreenButtonText: {
+    color: '#d2a8ff',
+    fontSize: 11,
+    fontWeight: '600'
   },
   healthTag: {
     paddingHorizontal: 6,
