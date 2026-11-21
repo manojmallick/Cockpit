@@ -191,3 +191,55 @@ export interface TaskRunResult {
   squeezedOutput: string;
   durationMs: number;
 }
+
+export interface VerificationFlag {
+  level: 'high' | 'warn' | 'info';
+  code: string;
+  label: string;
+  evidence?: string;
+}
+
+export interface VerificationResult {
+  success: boolean;
+  exitCode: number;
+  status: 'verified' | 'failed' | 'mismatch';
+  flags: VerificationFlag[];
+  command: string;
+  durationMs: number;
+  squeezedOutput: string;
+  rawOutput?: string;
+}
+
+export interface VerificationHistoryEntry {
+  timestamp: string;
+  projectId: string;
+  commitHash?: string | null;
+  command: string;
+  success: boolean;
+  exitCode: number;
+  durationMs: number;
+  agentClaim?: string | null;
+  status: string;
+  flags?: VerificationFlag[];
+}
+
+export interface VerificationTrend {
+  totalRuns: number;
+  lastRunSuccess?: boolean | null;
+  lastGoodRun?: VerificationHistoryEntry | null;
+  regressionNotice?: string | null;
+}
+
+export interface VerificationRunResponse {
+  ok: boolean;
+  result: VerificationResult;
+  flags: VerificationFlag[];
+  trend: VerificationTrend;
+}
+
+export interface VerificationHistoryResponse {
+  projectId: string;
+  history: VerificationHistoryEntry[];
+  trend: VerificationTrend;
+}
+

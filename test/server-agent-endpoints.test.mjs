@@ -7,6 +7,7 @@ import os from 'node:os';
 import { initiatePairing, resetPairingRateLimit } from '../agent/pairing.mjs';
 import { signRequest } from '../agent/auth.mjs';
 import { handleV1Route } from '../agent/endpoints.mjs';
+import { VerificationRunner } from '../agent/verification.mjs';
 
 function request(server, { method = 'GET', path: reqPath = '/', headers = {}, body = '' }) {
   return new Promise((resolve, reject) => {
@@ -39,13 +40,25 @@ test('API v1 phone endpoints lifecycle', async () => {
   resetPairingRateLimit();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-server-test-'));
   const devicesFile = path.join(tmpDir, 'devices.json');
+  const verificationRunner = new VerificationRunner({
+    verificationFile: path.join(tmpDir, 'verification.jsonl'),
+    auditFile: path.join(tmpDir, 'audit.jsonl')
+  });
 
   const mockSnapshot = {
     scannedAt: new Date().toISOString(),
     durationMs: 120,
     staleDays: 30,
     projects: [
-      { id: 'sigmap', name: 'SigMap', path: tmpDir, group: 'personal', health: 'ok', flags: [] },
+      {
+        id: 'sigmap',
+        name: 'SigMap',
+        path: tmpDir,
+        group: 'personal',
+        health: 'ok',
+        flags: [],
+        safeCommands: [{ id: 'unit-tests', command: 'node -e "console.log(\'✔ verif tests passed\');"' }]
+      },
       { id: 'techcast-studio', name: 'TechCast', path: tmpDir, group: 'personal', health: 'attention', flags: [{ code: 'secret-tracked' }] }
     ]
   };
@@ -61,6 +74,7 @@ test('API v1 phone endpoints lifecycle', async () => {
         url,
         body: reqBody,
         devicesFile,
+        verificationRunner,
         getSnapshot: () => mockSnapshot,
         getScanStatus: () => ({ isScanning: false, lastScannedAt: mockSnapshot.scannedAt })
       });
@@ -265,6 +279,41 @@ test('API v1 phone endpoints lifecycle', async () => {
     assert.equal(runTaskRes.status, 200);
     assert.equal(runTaskRes.body.ok, true);
     assert.ok(runTaskRes.body.result.squeezedOutput.includes('✔ all unit tests pass'));
+
+    // 13. Authenticated verification run
+    const verifBody = JSON.stringify({ projectId: 'sigmap', commandId: 'unit-tests' });
+    const verifHeaders = signRequest({
+      deviceId: 'phone-test-1',
+      deviceSecret,
+      method: 'POST',
+      path: '/api/v1/verification/run',
+      body: verifBody,
+      timestamp: Date.now()
+    });
+    const verifRes = await request(server, {
+      method: 'POST',
+      path: '/api/v1/verification/run',
+      headers: verifHeaders,
+      body: verifBody
+    });
+    assert.equal(verifRes.status, 200);
+    assert.equal(verifRes.body.ok, true);
+    assert.equal(verifRes.body.result.success, true);
+    assert.ok(verifRes.body.result.squeezedOutput.includes('✔ verif tests passed'));
+
+    // 14. Verification history query
+    const histHeaders = signRequest({
+      deviceId: 'phone-test-1',
+      deviceSecret,
+      method: 'GET',
+      path: '/api/v1/verification/history/sigmap',
+      body: '',
+      timestamp: Date.now()
+    });
+    const histRes = await request(server, { path: '/api/v1/verification/history/sigmap', headers: histHeaders });
+    assert.equal(histRes.status, 200);
+    assert.equal(histRes.body.history.length, 1);
+    assert.equal(histRes.body.history[0].projectId, 'sigmap');
   } finally {
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

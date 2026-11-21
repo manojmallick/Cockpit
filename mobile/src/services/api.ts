@@ -12,7 +12,9 @@ import type {
   AuditLogEntry,
   IdeStatus,
   DiagnosticItem,
-  TaskRunResult
+  TaskRunResult,
+  VerificationRunResponse,
+  VerificationHistoryResponse
 } from '../types';
 
 async function sha256Hex(data: string): Promise<string> {
@@ -248,3 +250,26 @@ export async function runProjectTask(
   });
   return res.result;
 }
+
+export async function runVerification(
+  machine: PairedMachine,
+  projectId: string,
+  commandId?: string
+): Promise<VerificationRunResponse> {
+  return signedFetch<VerificationRunResponse>(machine, 'POST', '/api/v1/verification/run', {
+    projectId,
+    commandId
+  });
+}
+
+export async function fetchVerificationHistory(
+  machine: PairedMachine,
+  projectId: string
+): Promise<VerificationHistoryResponse> {
+  return signedFetch<VerificationHistoryResponse>(
+    machine,
+    'GET',
+    `/api/v1/verification/history/${encodeURIComponent(projectId)}`
+  );
+}
+

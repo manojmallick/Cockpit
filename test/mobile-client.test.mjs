@@ -6,8 +6,16 @@ import path from 'node:path';
 import os from 'node:os';
 import { initiatePairing, resetPairingRateLimit } from '../agent/pairing.mjs';
 import { handleV1Route } from '../agent/endpoints.mjs';
+import { VerificationRunner } from '../agent/verification.mjs';
 import { clientSignRequest, CockpitClient } from '../mobile/src/services/client-core.mjs';
-import { pairMachine, fetchMachineInfo, fetchProjects, fetchProjectDetail } from '../mobile/src/services/api.ts';
+import {
+  pairMachine,
+  fetchMachineInfo,
+  fetchProjects,
+  fetchProjectDetail,
+  runVerification,
+  fetchVerificationHistory
+} from '../mobile/src/services/api.ts';
 
 test('clientSignRequest creates valid HMAC headers that pass server verification', async () => {
   resetPairingRateLimit();
@@ -73,6 +81,8 @@ test('mobile/src/services/api.ts WebCrypto client pairs and queries server', asy
   resetPairingRateLimit();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-mobile-api-test-'));
   const devicesFile = path.join(tmpDir, 'devices.json');
+  const verificationFile = path.join(tmpDir, 'verification.jsonl');
+  const verificationRunner = new VerificationRunner({ verificationFile });
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
@@ -85,10 +95,20 @@ test('mobile/src/services/api.ts WebCrypto client pairs and queries server', asy
         url,
         body: reqBody,
         devicesFile,
+        verificationRunner,
         getSnapshot: () => ({
           scannedAt: '2026-11-21T14:30:00Z',
           projects: [
-            { id: 'cockpit', name: 'Cockpit', health: 'ok', branch: 'main' }
+            {
+              id: 'cockpit',
+              name: 'Cockpit',
+              path: tmpDir,
+              health: 'ok',
+              branch: 'main',
+              safeCommands: [
+                { id: 'unit-test', name: 'Unit Test', command: 'node -e "console.log(\'✔ pass\');"' }
+              ]
+            }
           ]
         })
       });
@@ -126,6 +146,20 @@ test('mobile/src/services/api.ts WebCrypto client pairs and queries server', asy
     const detail = await fetchProjectDetail(machine, 'cockpit');
     assert.equal(detail.id, 'cockpit');
     assert.equal(detail.health, 'ok');
+
+    // 5. Run verification (Phase 5 Truth Engine)
+    const verif = await runVerification(machine, 'cockpit', 'unit-test');
+    assert.equal(verif.ok, true);
+    assert.equal(verif.result.success, true);
+    assert.equal(verif.result.status, 'verified');
+    assert.ok(verif.result.durationMs >= 0);
+
+    // 6. Fetch verification history & trends
+    const hist = await fetchVerificationHistory(machine, 'cockpit');
+    assert.equal(hist.projectId, 'cockpit');
+    assert.equal(hist.history.length, 1);
+    assert.equal(hist.history[0].success, true);
+    assert.equal(hist.trend.lastRunSuccess, true);
   } finally {
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

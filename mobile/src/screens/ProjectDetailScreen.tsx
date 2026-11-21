@@ -16,7 +16,12 @@ import type {
   DivergenceFlag,
   TaskRunResult,
   IdeStatus,
-  DiagnosticItem
+  DiagnosticItem,
+  VerificationFlag,
+  VerificationResult,
+  VerificationHistoryEntry,
+  VerificationTrend,
+  VerificationRunResponse
 } from '../types';
 
 interface ProjectDetailScreenProps {
@@ -26,7 +31,10 @@ interface ProjectDetailScreenProps {
   latestMachine?: { id: string; name: string } | null;
   ideStatus?: IdeStatus | null;
   diagnostics?: DiagnosticItem[];
+  verificationHistory?: VerificationHistoryEntry[];
+  verificationTrend?: VerificationTrend | null;
   onRunTask?: (task: string) => Promise<TaskRunResult>;
+  onRunVerification?: (commandId?: string) => Promise<VerificationRunResponse>;
   onOpenInIde?: (file?: string) => Promise<void>;
   onBack: () => void;
 }
@@ -38,13 +46,22 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
   latestMachine,
   ideStatus,
   diagnostics = [],
+  verificationHistory = [],
+  verificationTrend,
   onRunTask,
+  onRunVerification,
   onOpenInIde,
   onBack
 }) => {
   const [runningTask, setRunningTask] = useState(false);
   const [taskResult, setTaskResult] = useState<TaskRunResult | null>(null);
   const [taskError, setTaskError] = useState<string | null>(null);
+
+  const [runningVerification, setRunningVerification] = useState(false);
+  const [verificationResult, setVerificationResult] = useState<VerificationResult | null>(null);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [historyList, setHistoryList] = useState<VerificationHistoryEntry[]>(verificationHistory);
+  const [currentTrend, setCurrentTrend] = useState<VerificationTrend | null>(verificationTrend || null);
 
   const handleRunTests = async () => {
     if (!onRunTask) return;
@@ -57,6 +74,38 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
       setTaskError(err?.message || 'Task execution failed');
     } finally {
       setRunningTask(false);
+    }
+  };
+
+  const handleVerify = async (commandId?: string) => {
+    if (!onRunVerification) return;
+    setRunningVerification(true);
+    setVerificationError(null);
+    try {
+      const res = await onRunVerification(commandId);
+      setVerificationResult(res.result);
+      if (res.trend) {
+        setCurrentTrend(res.trend);
+      }
+      setHistoryList((prev) => [
+        {
+          timestamp: new Date().toISOString(),
+          projectId: project.id,
+          commitHash: project.lastCommit?.hash || null,
+          command: res.result.command,
+          success: res.result.success,
+          exitCode: res.result.exitCode,
+          durationMs: res.result.durationMs,
+          agentClaim: (project.sessions && project.sessions[0]?.claimedOutcome) || null,
+          status: res.result.status,
+          flags: res.result.flags
+        },
+        ...prev
+      ]);
+    } catch (err: any) {
+      setVerificationError(err?.message || 'Verification execution failed');
+    } finally {
+      setRunningVerification(false);
     }
   };
 
@@ -191,6 +240,161 @@ export const ProjectDetailScreen: React.FC<ProjectDetailScreenProps> = ({
                 <Text key={dIdx} style={styles.diagnosticText}>
                   • {d.file}:{d.line} [{d.severity}] {d.message}
                 </Text>
+              ))}
+            </View>
+          )}
+        </View>
+
+        {/* Truth Engine & Verification (Phase 5) */}
+        <View style={[styles.card, styles.verificationCard]}>
+          <View style={styles.verificationHeader}>
+            <View>
+              <Text style={styles.cardTitle}>Truth Engine & Verification</Text>
+              <Text style={styles.subtext}>
+                Independent verification & agent claim check
+              </Text>
+            </View>
+            <View>
+              {verificationResult ? (
+                <Text
+                  style={[
+                    styles.verifBadge,
+                    verificationResult.status === 'verified'
+                      ? styles.badgeVerified
+                      : verificationResult.status === 'mismatch'
+                      ? styles.badgeMismatch
+                      : styles.badgeFail
+                  ]}
+                >
+                  {verificationResult.status === 'verified'
+                    ? '✔ VERIFIED'
+                    : verificationResult.status === 'mismatch'
+                    ? '⚠️ MISMATCH'
+                    : '✖ FAILED'}
+                </Text>
+              ) : currentTrend?.lastRunSuccess === true ? (
+                <Text style={[styles.verifBadge, styles.badgeVerified]}>✔ VERIFIED</Text>
+              ) : currentTrend?.lastRunSuccess === false ? (
+                <Text style={[styles.verifBadge, styles.badgeFail]}>✖ FAILED</Text>
+              ) : (
+                <Text style={[styles.verifBadge, styles.badgeUntested]}>⚪ UNTESTED</Text>
+              )}
+            </View>
+          </View>
+
+          {/* Regression Notice Banner */}
+          {currentTrend?.regressionNotice && (
+            <View style={styles.regressionBanner}>
+              <Text style={styles.regressionTitle}>⚠️ Regression Detected</Text>
+              <Text style={styles.regressionText}>{currentTrend.regressionNotice}</Text>
+            </View>
+          )}
+
+          {/* Claim vs Reality Comparison */}
+          <View style={styles.comparisonBox}>
+            <View style={styles.comparisonRow}>
+              <Text style={styles.comparisonLabel}>Agent Claim:</Text>
+              <Text style={styles.comparisonValue} numberOfLines={2}>
+                {project.sessions && project.sessions[0]?.claimedOutcome
+                  ? project.sessions[0].claimedOutcome
+                  : 'No claim recorded'}
+              </Text>
+            </View>
+            <View style={styles.comparisonRow}>
+              <Text style={styles.comparisonLabel}>Host Reality:</Text>
+              <Text style={styles.comparisonValue}>
+                {verificationResult
+                  ? `${verificationResult.success ? 'Tests Pass' : 'Tests Failed (code ' + verificationResult.exitCode + ')'} · ${verificationResult.durationMs}ms`
+                  : currentTrend?.lastGoodRun
+                  ? `Last passed at ${currentTrend.lastGoodRun.commitHash ? currentTrend.lastGoodRun.commitHash.substring(0, 7) : 'prior run'}`
+                  : 'Not yet verified'}
+              </Text>
+            </View>
+          </View>
+
+          {/* Mismatch & Warning Flags */}
+          {verificationResult?.flags && verificationResult.flags.length > 0 && (
+            <View style={styles.verifFlagsBox}>
+              {verificationResult.flags.map((flag, fIdx) => (
+                <View key={fIdx} style={styles.verifFlagItem}>
+                  <Text
+                    style={[
+                      styles.verifFlagCode,
+                      flag.level === 'high' ? styles.textAttention : styles.textWatch
+                    ]}
+                  >
+                    [{flag.level.toUpperCase()}] {flag.label}
+                  </Text>
+                  {flag.evidence && (
+                    <Text style={styles.verifFlagEvidence}>{flag.evidence}</Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          )}
+
+          {/* Verification Trigger Button */}
+          {onRunVerification && (
+            <TouchableOpacity
+              style={[styles.verifyButton, runningVerification && styles.buttonDisabled]}
+              onPress={() => handleVerify()}
+              disabled={runningVerification}
+            >
+              {runningVerification ? (
+                <ActivityIndicator color="#ffffff" size="small" />
+              ) : (
+                <Text style={styles.verifyButtonText}>▶ Verify Now (Run Safe Tests)</Text>
+              )}
+            </TouchableOpacity>
+          )}
+
+          {verificationError && (
+            <View style={styles.taskErrorBox}>
+              <Text style={styles.taskErrorText}>Error: {verificationError}</Text>
+            </View>
+          )}
+
+          {/* Squeezed Verification Output */}
+          {verificationResult?.squeezedOutput ? (
+            <View style={styles.taskResultContainer}>
+              <Text style={styles.taskCommandTag}>$ {verificationResult.command}</Text>
+              <View style={styles.squeezedOutputBox}>
+                <Text style={styles.squeezedOutputText}>
+                  {verificationResult.squeezedOutput}
+                </Text>
+              </View>
+            </View>
+          ) : null}
+
+          {/* History Trend List */}
+          {historyList && historyList.length > 0 && (
+            <View style={styles.historySection}>
+              <Text style={styles.historyTitle}>
+                Verification History ({historyList.length} run{historyList.length === 1 ? '' : 's'}):
+              </Text>
+              {historyList.slice(0, 5).map((entry, hIdx) => (
+                <View key={hIdx} style={styles.historyItem}>
+                  <View style={styles.historyRow}>
+                    <Text
+                      style={[
+                        styles.historyStatus,
+                        entry.success ? styles.textOk : styles.textAttention
+                      ]}
+                    >
+                      {entry.success ? '✔ PASS' : '✖ FAIL'}
+                    </Text>
+                    <Text style={styles.historyHash}>
+                      {entry.commitHash ? entry.commitHash.substring(0, 7) : 'HEAD'}
+                    </Text>
+                    <Text style={styles.historyDuration}>{entry.durationMs}ms</Text>
+                    <Text style={styles.historyTime}>
+                      {entry.timestamp ? entry.timestamp.substring(11, 16) : ''}
+                    </Text>
+                  </View>
+                  <Text style={styles.historyCommand} numberOfLines={1}>
+                    $ {entry.command}
+                  </Text>
+                </View>
               ))}
             </View>
           )}
@@ -391,6 +595,156 @@ const styles = StyleSheet.create({
   },
   ideCard: {
     borderColor: '#238636'
+  },
+  verificationCard: {
+    borderColor: '#8957e5'
+  },
+  verificationHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10
+  },
+  verifBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 4
+  },
+  badgeVerified: {
+    backgroundColor: '#102a1b',
+    color: '#56d364'
+  },
+  badgeMismatch: {
+    backgroundColor: '#3d1214',
+    color: '#ff7b72'
+  },
+  badgeUntested: {
+    backgroundColor: '#21262d',
+    color: '#8b949e'
+  },
+  regressionBanner: {
+    backgroundColor: '#3d1214',
+    borderColor: '#f85149',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 8,
+    marginBottom: 10
+  },
+  regressionTitle: {
+    color: '#ff7b72',
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 2
+  },
+  regressionText: {
+    color: '#f0f6fc',
+    fontSize: 11
+  },
+  comparisonBox: {
+    backgroundColor: '#0d1117',
+    borderColor: '#21262d',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 10,
+    marginBottom: 8
+  },
+  comparisonRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 4
+  },
+  comparisonLabel: {
+    color: '#8b949e',
+    fontSize: 12,
+    fontWeight: '600'
+  },
+  comparisonValue: {
+    color: '#c9d1d9',
+    fontSize: 12,
+    flex: 1,
+    textAlign: 'right',
+    marginLeft: 8
+  },
+  verifFlagsBox: {
+    backgroundColor: '#1e1a14',
+    borderColor: '#d29922',
+    borderWidth: 1,
+    borderRadius: 6,
+    padding: 8,
+    marginBottom: 8
+  },
+  verifFlagItem: {
+    marginBottom: 4
+  },
+  verifFlagCode: {
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  verifFlagEvidence: {
+    color: '#8b949e',
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace',
+    marginTop: 1
+  },
+  verifyButton: {
+    backgroundColor: '#6e40c9',
+    borderRadius: 6,
+    paddingVertical: 10,
+    alignItems: 'center',
+    marginVertical: 6
+  },
+  verifyButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '700'
+  },
+  historySection: {
+    marginTop: 12,
+    borderTopColor: '#21262d',
+    borderTopWidth: 1,
+    paddingTop: 8
+  },
+  historyTitle: {
+    color: '#8b949e',
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 6
+  },
+  historyItem: {
+    backgroundColor: '#0d1117',
+    borderRadius: 4,
+    padding: 6,
+    marginBottom: 6
+  },
+  historyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 2
+  },
+  historyStatus: {
+    fontSize: 11,
+    fontWeight: '700'
+  },
+  historyHash: {
+    color: '#58a6ff',
+    fontSize: 11,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
+  },
+  historyDuration: {
+    color: '#8b949e',
+    fontSize: 11
+  },
+  historyTime: {
+    color: '#8b949e',
+    fontSize: 11
+  },
+  historyCommand: {
+    color: '#8b949e',
+    fontSize: 10,
+    fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
   },
   ideHeader: {
     flexDirection: 'row',

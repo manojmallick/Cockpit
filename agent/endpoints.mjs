@@ -8,9 +8,11 @@ import { computeProjectIdentity } from './identity.mjs';
 import { AgentSessionManager } from './sessions.mjs';
 import { readAuditLog } from './audit.mjs';
 import { IdeBridgeManager } from './ide-bridge.mjs';
+import { VerificationRunner, formatVerificationTrend } from './verification.mjs';
 
 const defaultSessionManager = new AgentSessionManager();
 const defaultIdeManager = new IdeBridgeManager();
+const defaultVerificationRunner = new VerificationRunner();
 
 function sendJson(res, statusCode, body) {
   const payload = JSON.stringify(body);
@@ -36,6 +38,7 @@ export async function handleV1Route({
   triggerRescan = async () => {},
   sessionManager = defaultSessionManager,
   ideManager = defaultIdeManager,
+  verificationRunner = defaultVerificationRunner,
   auditFile = null
 }) {
   const p = url.pathname;
@@ -372,6 +375,48 @@ export async function handleV1Route({
     } catch (err) {
       sendJson(res, 400, { ok: false, error: err.message });
     }
+    return true;
+  }
+
+  // Verification Run endpoint (Phase 5 Truth Engine)
+  if (p === '/api/v1/verification/run' && req.method === 'POST') {
+    let payload = {};
+    try { payload = JSON.parse(body || '{}'); } catch {}
+    const { projectId, commandId = null } = payload;
+    if (!projectId) {
+      sendJson(res, 400, { error: 'projectId is required' });
+      return true;
+    }
+    const project = (snap.projects || []).find((x) => x.id === projectId);
+    if (!project) {
+      sendJson(res, 404, { error: `project ${projectId} not found` });
+      return true;
+    }
+
+    const recentSession = (project.sessions && project.sessions[0]) || (project.agentSessions && project.agentSessions[0]) || null;
+    try {
+      const result = await verificationRunner.runVerification({
+        project,
+        commandId,
+        session: recentSession,
+        deviceId: auth.deviceId || null
+      });
+      const history = verificationRunner.getHistory(projectId);
+      const trend = formatVerificationTrend(history);
+      sendJson(res, 200, { ok: true, result, flags: result.flags, trend });
+    } catch (err) {
+      sendJson(res, 400, { ok: false, error: err.message });
+    }
+    return true;
+  }
+
+  // Verification History & Trends endpoint
+  const verifHistMatch = p.match(/^\/api\/v1\/verification\/history\/([\w.-]+)$/);
+  if (verifHistMatch && req.method === 'GET') {
+    const projId = verifHistMatch[1];
+    const history = verificationRunner.getHistory(projId);
+    const trend = formatVerificationTrend(history);
+    sendJson(res, 200, { projectId: projId, history, trend });
     return true;
   }
 

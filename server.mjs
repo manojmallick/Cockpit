@@ -12,6 +12,7 @@ import { formatPairingCard } from './agent/qr.mjs';
 import { startMdnsAdvertisement } from './agent/mdns.mjs';
 import { AgentSessionManager } from './agent/sessions.mjs';
 import { IdeBridgeManager } from './agent/ide-bridge.mjs';
+import { VerificationRunner } from './agent/verification.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4317);
@@ -19,6 +20,7 @@ const CONFIG = process.env.COCKPIT_CONFIG || path.join(HERE, 'config.json');
 const DATA = process.env.COCKPIT_DATA || path.join(HERE, 'data');
 const DEVICES = path.join(DATA, 'devices.json');
 const AUDIT_FILE = path.join(DATA, 'audit.jsonl');
+const VERIFICATION_FILE = path.join(DATA, 'verification.jsonl');
 const PUBLIC = path.join(HERE, 'public');
 const CTX = path.join(DATA, 'context');
 const STATE = path.join(DATA, 'state.json');
@@ -26,6 +28,7 @@ fs.mkdirSync(CTX, { recursive: true });
 
 const sessionManager = new AgentSessionManager({ auditFile: AUDIT_FILE });
 const ideManager = new IdeBridgeManager();
+const verificationRunner = new VerificationRunner({ verificationFile: VERIFICATION_FILE, auditFile: AUDIT_FILE });
 
 function getLanIp() {
   const nets = os.networkInterfaces();
@@ -183,6 +186,7 @@ const server = http.createServer(async (req, res) => {
         triggerRescan: (only) => rescan(only),
         sessionManager,
         ideManager,
+        verificationRunner,
         auditFile: AUDIT_FILE
       });
       if (handled) return;

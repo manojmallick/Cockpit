@@ -20,7 +20,9 @@ import {
   fetchIdeStatus,
   fetchDiagnostics,
   openInIde,
-  runProjectTask
+  runProjectTask,
+  runVerification,
+  fetchVerificationHistory
 } from './src/services/api';
 import { aggregateFleetProjects } from './src/services/aggregator';
 import type {
@@ -31,7 +33,9 @@ import type {
   AggregatedProject,
   ApprovalRequest,
   IdeStatus,
-  DiagnosticItem
+  DiagnosticItem,
+  VerificationHistoryEntry,
+  VerificationTrend
 } from './src/types';
 
 export default function App() {
@@ -45,6 +49,8 @@ export default function App() {
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [ideStatus, setIdeStatus] = useState<IdeStatus | null>(null);
   const [diagnostics, setDiagnostics] = useState<DiagnosticItem[]>([]);
+  const [verificationHistory, setVerificationHistory] = useState<VerificationHistoryEntry[]>([]);
+  const [verificationTrend, setVerificationTrend] = useState<VerificationTrend | null>(null);
   const [selectedProject, setSelectedProject] = useState<ProjectDetail | null>(null);
   const [selectedAggregated, setSelectedAggregated] = useState<AggregatedProject | null>(null);
   const [loading, setLoading] = useState(false);
@@ -141,14 +147,22 @@ export default function App() {
   const handleSelectProject = async (projectId: string) => {
     if (!activeMachine) return;
     try {
-      const [detail, ide, diags] = await Promise.all([
+      const [detail, ide, diags, verif] = await Promise.all([
         fetchProjectDetail(activeMachine, projectId),
         fetchIdeStatus(activeMachine).catch(() => null),
-        fetchDiagnostics(activeMachine).catch(() => [])
+        fetchDiagnostics(activeMachine).catch(() => []),
+        fetchVerificationHistory(activeMachine, projectId).catch(() => null)
       ]);
       setSelectedProject(detail);
       if (ide) setIdeStatus(ide);
       if (diags) setDiagnostics(diags);
+      if (verif) {
+        setVerificationHistory(verif.history || []);
+        setVerificationTrend(verif.trend || null);
+      } else {
+        setVerificationHistory([]);
+        setVerificationTrend(null);
+      }
       const agg = aggregatedProjects.find((a) => a.copies.some((c) => c.projectId === projectId));
       setSelectedAggregated(agg || null);
       setCurrentScreen('detail');
@@ -159,6 +173,8 @@ export default function App() {
           ...summary,
           sessions: []
         });
+        setVerificationHistory([]);
+        setVerificationTrend(null);
         setCurrentScreen('detail');
       }
     }
@@ -247,7 +263,10 @@ export default function App() {
           latestMachine={selectedAggregated?.latestMachine}
           ideStatus={ideStatus}
           diagnostics={diagnostics}
+          verificationHistory={verificationHistory}
+          verificationTrend={verificationTrend}
           onRunTask={activeMachine ? (task) => runProjectTask(activeMachine, selectedProject.id, task) : undefined}
+          onRunVerification={activeMachine ? (cmdId) => runVerification(activeMachine, selectedProject.id, cmdId) : undefined}
           onOpenInIde={activeMachine ? (file) => openInIde(activeMachine, selectedProject.id, file || '') : undefined}
           onBack={() => setCurrentScreen('dashboard')}
         />
