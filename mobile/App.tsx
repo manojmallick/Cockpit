@@ -296,7 +296,7 @@ export default function App() {
           verificationTrend={verificationTrend}
           onRunTask={activeMachine ? (task) => runProjectTask(activeMachine, selectedProject.id, task) : undefined}
           onRunVerification={activeMachine ? (cmdId) => runVerification(activeMachine, selectedProject.id, cmdId) : undefined}
-          onOpenInIde={activeMachine ? (file) => openInIde(activeMachine, selectedProject.id, file || '') : undefined}
+          onOpenInIde={activeMachine ? async (file) => { await openInIde(activeMachine, selectedProject.id, file || ''); } : undefined}
           onOpenScreen={activeMachine ? () => handleOpenScreen(activeMachine) : undefined}
           onBack={() => setCurrentScreen('dashboard')}
         />

@@ -1,4 +1,4 @@
-﻿# scripts/install-service.ps1: Registers Project Cockpit as a background scheduled task on Windows.
+# scripts/install-service.ps1: Registers Project Cockpit as a background scheduled task on Windows.
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $CockpitDir = Split-Path -Parent $ScriptDir

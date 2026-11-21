@@ -27,7 +27,7 @@ export function getMachineFingerprint() {
 /**
  * Initiates a new one-time pairing session.
  */
-export function initiatePairing({ host = '127.0.0.1', port = 4317, ttlMs = 300000 } = {}) {
+export function initiatePairing({ host = '127.0.0.1', port = 4317, ttlMs = 300000, pairingFile = null } = {}) {
   const code = crypto.randomBytes(4).toString('hex').toUpperCase();
   const fingerprint = getMachineFingerprint();
   const expiresAt = Date.now() + ttlMs;
@@ -39,6 +39,14 @@ export function initiatePairing({ host = '127.0.0.1', port = 4317, ttlMs = 30000
     host,
     port
   };
+
+  if (pairingFile) {
+    try {
+      const dir = path.dirname(pairingFile);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(pairingFile, JSON.stringify(activePairing, null, 2), 'utf8');
+    } catch {}
+  }
 
   const qrPayload = `cockpit://pair?host=${encodeURIComponent(host)}&port=${port}&code=${code}&fp=${fingerprint.slice(0, 12)}`;
 
@@ -55,7 +63,7 @@ export function initiatePairing({ host = '127.0.0.1', port = 4317, ttlMs = 30000
 /**
  * Completes pairing with a mobile device using the one-time code.
  */
-export function completePairing({ code, deviceId, deviceName, devicesFile }) {
+export function completePairing({ code, deviceId, deviceName, devicesFile, pairingFile = null }) {
   const now = Date.now();
 
   if (lockoutUntil > now) {
@@ -64,6 +72,16 @@ export function completePairing({ code, deviceId, deviceName, devicesFile }) {
       rateLimited: true,
       reason: `Too many failed attempts. Locked out for ${Math.ceil((lockoutUntil - now) / 1000)}s`
     };
+  }
+
+  // Load from pairingFile if not in memory
+  if ((!activePairing || activePairing.expiresAt < now) && pairingFile && fs.existsSync(pairingFile)) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(pairingFile, 'utf8'));
+      if (saved && saved.expiresAt >= now) {
+        activePairing = saved;
+      }
+    } catch {}
   }
 
   if (!activePairing || activePairing.expiresAt < now) {
@@ -91,6 +109,9 @@ export function completePairing({ code, deviceId, deviceName, devicesFile }) {
 
   // Pairing successful: clear session & rate limit counter
   activePairing = null;
+  if (pairingFile && fs.existsSync(pairingFile)) {
+    try { fs.unlinkSync(pairingFile); } catch {}
+  }
   failedAttempts = 0;
   lockoutUntil = 0;
 

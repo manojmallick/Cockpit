@@ -21,6 +21,7 @@ const PORT = Number(process.env.PORT || 4317);
 const CONFIG = process.env.COCKPIT_CONFIG || path.join(HERE, 'config.json');
 const DATA = process.env.COCKPIT_DATA || path.join(HERE, 'data');
 const DEVICES = path.join(DATA, 'devices.json');
+const PAIRING_FILE = path.join(DATA, 'pairing.json');
 const AUDIT_FILE = path.join(DATA, 'audit.jsonl');
 const VERIFICATION_FILE = path.join(DATA, 'verification.jsonl');
 const PUBLIC = path.join(HERE, 'public');
@@ -301,6 +302,65 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    if (isPairMode) {
+      // The server/agent is already running (e.g. background service or separate process)
+      const lanIp = getLanIp();
+      const mesh = getMeshNetworkStatus();
+      const session = initiatePairing({
+        host: lanIp,
+        port: PORT,
+        pairingFile: PAIRING_FILE
+      });
+
+      console.log(`\nNote: Project Cockpit agent is already running on port ${PORT}.`);
+      console.log('Activating a new one-time pairing session on the running agent:\n');
+
+      console.log(formatPairingCard({
+        host: lanIp,
+        port: PORT,
+        code: session.code,
+        fingerprint: session.fingerprint,
+        expiresAt: session.expiresAt,
+        qrPayload: session.qrPayload,
+        tailscaleIp: mesh.active ? mesh.ip : null
+      }));
+
+      console.log('Waiting for mobile device to complete pairing (Ctrl+C to cancel)...');
+
+      const checkInterval = setInterval(() => {
+        try {
+          if (!fs.existsSync(PAIRING_FILE)) {
+            clearInterval(checkInterval);
+            const d = JSON.parse(fs.readFileSync(DEVICES, 'utf8'));
+            const latest = (d.devices || []).slice(-1)[0];
+            if (latest) {
+              console.log(`\n✔ Device paired successfully: "${latest.name}" (${latest.id})\n`);
+            }
+            process.exit(0);
+          }
+        } catch {}
+      }, 1000);
+
+      setTimeout(() => {
+        clearInterval(checkInterval);
+        console.log('\nPairing session expired.\n');
+        process.exit(0);
+      }, 300000);
+      return;
+    }
+
+    console.error(`\nError: Port ${PORT} is already in use by another process.`);
+    console.error('To view paired devices:   node server.mjs --devices');
+    console.error('To pair a new device:     node server.mjs --pair\n');
+    process.exit(1);
+  } else {
+    console.error(`Server error: ${err.message}`);
+    process.exit(1);
+  }
+});
+
 server.listen(PORT, HOST, () => {
   const lanIp = getLanIp();
   const mesh = getMeshNetworkStatus();
@@ -313,7 +373,11 @@ server.listen(PORT, HOST, () => {
     startMdnsAdvertisement({ port: PORT });
   }
   if (isPairMode) {
-    const session = initiatePairing({ host: lanIp, port: PORT });
+    const session = initiatePairing({
+      host: lanIp,
+      port: PORT,
+      pairingFile: PAIRING_FILE
+    });
     console.log(formatPairingCard({
       host: lanIp,
       port: PORT,

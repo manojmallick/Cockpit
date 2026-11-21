@@ -61,11 +61,13 @@ export async function handleV1Route({
       return true;
     }
 
+    const pairingFile = devicesFile ? path.join(path.dirname(devicesFile), 'pairing.json') : null;
     const result = completePairing({
       code,
       deviceId,
       deviceName,
-      devicesFile
+      devicesFile,
+      pairingFile
     });
 
     if (!result.success) {

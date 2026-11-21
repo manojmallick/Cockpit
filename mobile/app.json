@@ -21,6 +21,9 @@
         "ACCESS_NETWORK_STATE",
         "CAMERA"
       ]
-    }
+    },
+    "plugins": [
+      "expo-asset"
+    ]
   }
 }
