@@ -360,7 +360,7 @@ export async function handleV1Route({
   }
 
   // Open file in IDE
-  if (p === '/api/v1/ide/open-file' && req.method === 'POST') {
+  if ((p === '/api/v1/ide/open-file' || p === '/api/v1/ide/open') && req.method === 'POST') {
     let payload = {};
     try { payload = JSON.parse(body || '{}'); } catch {}
     const { projectId, file, line, col } = payload;
@@ -370,7 +370,11 @@ export async function handleV1Route({
 
     const result = ideManager.openFile({ projectId, file, line, col });
     if (targetPath) {
-      launchEditor(targetPath, { line, col });
+      launchEditor(targetPath, {
+        line,
+        col,
+        preferredEditor: config?.ide?.editor || config?.editor || null
+      });
     }
     sendJson(res, 200, { ...result, opened: !!targetPath, path: targetPath });
     return true;

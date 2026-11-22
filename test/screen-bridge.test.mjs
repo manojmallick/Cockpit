@@ -6,7 +6,8 @@ import os from 'node:os';
 import {
   parseRustDeskId,
   getScreenStatus,
-  getPrimaryLanIp
+  getPrimaryLanIp,
+  resetScreenStatusCache
 } from '../agent/screen.mjs';
 
 test('parseRustDeskId extracts machine ID from different TOML styles', () => {
@@ -19,6 +20,7 @@ test('parseRustDeskId extracts machine ID from different TOML styles', () => {
 });
 
 test('getScreenStatus parses config file and generates valid deep link', () => {
+  resetScreenStatusCache();
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cockpit-screen-test-'));
   const mockApp = path.join(tmpDir, 'RustDesk.app');
   const mockConf = path.join(tmpDir, 'RustDesk.toml');
@@ -44,6 +46,7 @@ test('getScreenStatus parses config file and generates valid deep link', () => {
 });
 
 test('getScreenStatus respects config override', () => {
+  resetScreenStatusCache();
   const status = getScreenStatus({
     config: {
       machine: {

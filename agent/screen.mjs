@@ -82,6 +82,12 @@ export function getPrimaryLanIp() {
   return '127.0.0.1';
 }
 
+let cachedRustDeskId = null;
+
+export function resetScreenStatusCache() {
+  cachedRustDeskId = null;
+}
+
 /**
  * Discovers RustDesk installation and configures connection status.
  */
@@ -90,8 +96,8 @@ export function getScreenStatus({ config = {}, appPath = null, configPath = null
   const appPaths = appPath ? [appPath] : getStandardRustDeskAppPaths();
   const isInstalled = appPaths.some((p) => fs.existsSync(p));
 
-  // 2. Resolve RustDesk ID (from config.json override, or config files)
-  let rustdeskId = config?.machine?.rustdeskId || config?.screen?.rustdeskId || null;
+  // 2. Resolve RustDesk ID (from config.json override, in-memory cache, or config files)
+  let rustdeskId = config?.machine?.rustdeskId || config?.screen?.rustdeskId || cachedRustDeskId || null;
 
   if (!rustdeskId) {
     const confPaths = configPath ? [configPath] : getStandardRustDeskConfigPaths();
@@ -120,7 +126,7 @@ export function getScreenStatus({ config = {}, appPath = null, configPath = null
         try {
           const out = child_process.execFileSync(binPath, ['--get-id'], {
             encoding: 'utf8',
-            timeout: 2000,
+            timeout: 8000,
             stdio: ['ignore', 'pipe', 'ignore']
           }).trim();
           if (out && /^[a-zA-Z0-9_-]+$/.test(out)) {
@@ -130,6 +136,10 @@ export function getScreenStatus({ config = {}, appPath = null, configPath = null
         } catch {}
       }
     }
+  }
+
+  if (rustdeskId) {
+    cachedRustDeskId = rustdeskId;
   }
 
   const directIp = getPrimaryLanIp();

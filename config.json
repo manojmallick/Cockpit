@@ -1,4 +1,7 @@
 {
+  "machine": {
+    "rustdeskId": "422969557"
+  },
   "staleDays": 30,
   "recentCommits": 60,
   "projects": [
